@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+    <title>খেলার মাঠ পরিমাপক (Compass AR + Multi-Phone Sync)</title>
+    <!-- একাধিক মোবাইল রিয়েল-টাইম যুক্ত করার জন্য হালকা MQTT ক্লায়েন্ট -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        :root {
+            --primary: #1d4ed8;
+            --primary-dark: #1e3a8a;
+            --primary-light: #dbeafe;
+            --accent: #f59e0b;
+            --danger: #dc2626;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+        
+        html, body {
+            background: #f1f5f9;
+            color: #0f172a;
+            min-height: 100vh;
+            overflow-x: auto;
+            overflow-y: auto;
+        }
+
+        /* টপ বার */
+        .top-bar {
+            background: #0f172a;
+            padding: 8px 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            gap: 6px;
+        }
+        .mode-tabs { display: flex; gap: 4px; background: #1e293b; padding: 3px; border-radius: 8px; }
+        .tab-btn {
+            border: none; background: transparent; color: #cbd5e1; padding: 6px 10px;
+            font-size: 12px; font-weight: 700; border-radius: 6px; cursor: pointer; white-space: nowrap;
+        }
+        .tab-btn.active { background: var(--primary); color: #fff; }
+
+        .right-badges { display: flex; gap: 5px; align-items: center; }
+        .team-btn {
+            background: #d97706; color: #fff; border: 1px solid #fde047;
+            padding: 5px 9px; border-radius: 12px; font-size: 11px; font-weight: 800;
+            cursor: pointer; white-space: nowrap;
+        }
+        .team-btn.connected { background: #059669; border-color: #6ee7b7; }
+        .gps-badge {
+            font-size: 10.5px; padding: 4px 8px; border-radius: 12px;
+            background: #334155; color: #fde047; font-weight: 700; white-space: nowrap;
+        }
+        .gps-badge.good { background: var(--primary-dark); color: #93c5fd; border: 1px solid #3b82f6; }
+
+        /* আকৃতি নির্বাচন বার */
+        .shape-bar {
+            display: flex; gap: 6px; padding: 7px 10px; background: #1e293b;
+            overflow-x: auto;
+        }
+        .shape-btn {
+            padding: 6px 12px; border-radius: 16px; border: 1px solid #475569;
+            background: #0f172a; color: #f8fafc; font-size: 12px; font-weight: 700;
+            white-space: nowrap; cursor: pointer;
+        }
+        .shape-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+        /* মূল ভিউপোর্ট */
+        .viewport {
+            position: relative;
+            width: 100%;
+            height: 58vh;
+            min-height: 380px;
+            background: #090d16;
+            overflow: hidden;
+        }
+        video#cameraFeed { width: 100%; height: 100%; object-fit: cover; display: block; }
+        canvas#overlayCanvas {
+            position: absolute; inset: 0; width: 100%; height: 100%; z-index: 10;
+            touch-action: none;
+        }
+
+        /* ওপরের ভাসমান লাইভ দূরত্ব ও কোণ ব্যাজ */
+        .live-dist-banner {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.94);
+            border: 1.5px solid #38bdf8;
+            color: #ffffff;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12.5px;
+            font-weight: 800;
+            z-index: 40;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+            display: none;
+            align-items: center;
+            gap: 8px;
+        }
+        .live-dist-banner span.val { color: #fde047; font-size: 14px; }
+        .live-dist-banner span.ang { color: #4ade80; font-size: 14px; }
+
+        /* নিচের বামদিকে থাকা পয়েন্ট দেওয়ার লাল ডট */
+        .bottom-red-dot {
+            position: absolute;
+            bottom: 58px;
+            left: 24%;
+            transform: translateX(-50%);
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            border: 3px solid var(--accent);
+            background: rgba(220, 38, 38, 0.32);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 25;
+            cursor: pointer;
+            box-shadow: 0 0 18px rgba(0,0,0,0.85);
+            transition: transform 0.1s;
+        }
+        .bottom-red-dot:active { transform: translateX(-50%) scale(0.88); }
+        .bottom-red-dot .inner-dot {
+            width: 24px; height: 24px; background: #ef4444;
+            border: 2.5px solid #ffffff; border-radius: 50%;
+        }
+        .tap-hint-pill {
+            position: absolute;
+            bottom: 26px;
+            left: 28%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.90);
+            color: #fde047;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 12px;
+            pointer-events: none;
+            z-index: 24;
+            white-space: nowrap;
+        }
+
+        /* জুম কন্ট্রোল */
+        .circle-zoom-bar {
+            position: absolute;
+            top: 48px;
+            left: 10px;
+            display: none;
+            flex-direction: column;
+            gap: 6px;
+            z-index: 35;
+        }
+        .z-btn {
+            width: 38px; height: 38px; border-radius: 50%;
+            background: rgba(15, 23, 42, 0.9); color: #fff;
+            border: 1.5px solid #38bdf8; font-size: 18px; font-weight: 800;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+
+        /* ডানদিকের কন্ট্রোল বাটন */
+        .floating-actions {
+            position: absolute; bottom: 10px; right: 10px;
+            display: flex; gap: 6px; z-index: 30; flex-wrap: wrap; justify-content: flex-end;
+        }
+        .f-btn {
+            padding: 8px 11px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(15, 23, 42, 0.92); color: #fff; font-size: 11.5px; font-weight: 700;
+            cursor: pointer; display: flex; align-items: center; gap: 4px;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.5);
+        }
+        .f-btn.done-btn { background: #d97706; border-color: #fde047; color: #fff; }
+
+        /* দলগত মাপ (Multi-Phone Modal) */
+        .modal-backdrop {
+            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+            z-index: 2000; justify-content: center; align-items: center; padding: 16px;
+        }
+        .modal-card {
+            background: #ffffff; border-radius: 14px; width: 100%; max-width: 380px;
+            padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); color: #0f172a;
+        }
+        .modal-card h3 { font-size: 16px; color: var(--primary-dark); margin-bottom: 6px; }
+        .room-code-display {
+            background: #eff6ff; border: 2px dashed var(--primary); border-radius: 10px;
+            padding: 10px; text-align: center; margin: 10px 0;
+        }
+        .room-code-display strong { font-size: 26px; letter-spacing: 4px; color: var(--primary); display: block; }
+        .join-row { display: flex; gap: 8px; margin-top: 10px; }
+        .join-row input {
+            flex: 1; padding: 9px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px;
+            font-size: 16px; font-weight: 800; text-align: center; letter-spacing: 2px;
+        }
+        .join-row button {
+            padding: 9px 16px; background: var(--primary); color: #fff; border: none;
+            border-radius: 8px; font-weight: 700; cursor: pointer;
+        }
+        .role-selector { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+        .role-btn {
+            padding: 7px 4px; border: 1.5px solid #cbd5e1; border-radius: 8px;
+            background: #f8fafc; font-weight: 700; font-size: 12px; cursor: pointer;
+        }
+        .role-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+        /* নিচের পরিমাপ ও নিয়মাবলী প্যানেল */
+        .bottom-sheet {
+            background: #ffffff;
+            color: #0f172a;
+            border-top: 3px solid var(--primary);
+            padding: 14px 14px 55px 14px;
+        }
+        .sheet-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .sheet-title { font-size: 16.5px; font-weight: 800; color: var(--primary-dark); }
+        .point-badge {
+            font-size: 12px; font-weight: 700; color: var(--primary-dark);
+            background: var(--primary-light); padding: 4px 10px; border-radius: 12px;
+        }
+
+        .cards-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 9px;
+            margin-bottom: 14px;
+        }
+        .measure-card {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+        .measure-card .label { font-size: 12px; color: #475569; font-weight: 600; display: block; }
+        .measure-card .value { font-size: 15.5px; font-weight: 800; color: #0f172a; margin-top: 3px; display: block; }
+
+        .guide-footer {
+            font-size: 13.5px;
+            line-height: 1.6;
+            color: #1e293b;
+            background: #eff6ff;
+            padding: 11px 13px;
+            border-radius: 10px;
+            border-left: 4px solid var(--primary);
+        }
+        .guide-footer h4 { font-size: 14px; color: var(--primary-dark); margin-bottom: 4px; }
+    </style>
+</head>
+<body>
+
+<!-- উপরের মোড বার ("ছবি" এবং "ম্যাপ" বাদ দেওয়া হয়েছে) -->
+<div class="top-bar">
+    <div class="mode-tabs">
+        <button class="tab-btn active" id="tabCamera" onclick="switchMode('camera')">📷 ক্যামেরা</button>
+        <button class="tab-btn" id="tabFieldGrid" onclick="switchMode('fieldGrid')">🟩 মাঠ গ্রিড</button>
+    </div>
+    <div class="right-badges">
+        <button class="team-btn" id="btnTeamModal" onclick="openTeamModal()">👥 দলগত মাপ</button>
+        <div class="gps-badge" id="gpsBadge">📡 GPS...</div>
+    </div>
+</div>
+
+<!-- ৫টি আকৃতি নির্বাচন -->
+<div class="shape-bar">
+    <button class="shape-btn active" data-shape="line" onclick="setShape('line')">১) সোজা দাগ</button>
+    <button class="shape-btn" data-shape="triangle" onclick="setShape('triangle')">২) ত্রিভুজ</button>
+    <button class="shape-btn" data-shape="quad" onclick="setShape('quad')">৩) চতুর্ভুজ</button>
+    <button class="shape-btn" data-shape="circle" onclick="setShape('circle')">৪) গোল (বৃত্ত)</button>
+    <button class="shape-btn" data-shape="polygon" onclick="setShape('polygon')">৫) অন্যান্য</button>
+</div>
+
+<!-- মূল ভিউপোর্ট -->
+<div class="viewport">
+    <video id="cameraFeed" autoplay playsinline muted></video>
+    <canvas id="overlayCanvas"></canvas>
+
+    <!-- ওপরের ভাসমান লাইভ দূরত্ব ও কোণ ব্যাজ -->
+    <div class="live-dist-banner" id="liveDistBanner">
+        <span id="liveBannerLabel">📍 দূরত্ব:</span>
+        <span class="val" id="liveBannerVal">0.0 সেমি.</span>
+        <span class="ang" id="liveBannerAngle" style="display:none;">| কোণ: 90°</span>
+    </div>
+
+    <!-- বৃত্ত ও ফাঁকা মাঠ ম্যাপ ছোট-বড় করার বাটন -->
+    <div class="circle-zoom-bar" id="zoomControls">
+        <button class="z-btn" onclick="adjustScale(1.25)" title="বড় করুন">➕</button>
+        <button class="z-btn" onclick="adjustScale(0.8)" title="ছোট করুন">➖</button>
+    </div>
+
+    <!-- নিচের বামদিকে থাকা লাল ডট -->
+    <div class="bottom-red-dot" id="bottomRedDot" onclick="tapRedDot()">
+        <div class="inner-dot"></div>
+    </div>
+    <div class="tap-hint-pill" id="tapHintPill">বামদিকে ১ নম্বর পয়েন্ট দিতে লাল ডটে টাচ করুন</div>
+
+    <!-- ডানদিকের কন্ট্রোল বাটন -->
+    <div class="floating-actions">
+        <button class="f-btn done-btn" id="btnFinishPoly" style="display:none;" onclick="finishDrawing()">✅ দাগ শেষ করুন</button>
+        <button class="f-btn" onclick="undoPoint()">↩️ পেছনে</button>
+        <button class="f-btn" onclick="resetAll()">🗑️ মুছুন</button>
+    </div>
+</div>
+
+<!-- নিচের পরিমাপ ও নিয়মাবলী প্যানেল -->
+<div class="bottom-sheet">
+    <div class="sheet-header">
+        <span class="sheet-title" id="sheetTitle">১) সোজা দাগ পরিমাপ</span>
+        <span class="point-badge" id="pointCountBadge">পয়েন্ট: 0 / 2</span>
+    </div>
+
+    <div class="cards-grid" id="cardsContainer"></div>
+
+    <div class="guide-footer" id="methodGuideText">
+        <h4>📏 সোজা দাগ মাপার নিয়ম:</h4>
+        স্ক্রিনের বামদিকে নিচে থাকা <b>লাল ডটে</b> টাচ করলে ১ নম্বর পয়েন্ট বসবে। সামনের দিকে এগোলে উপরের দিকে <b>ডট-ডট লাইন</b> এগোবে ও পাশে দূরত্ব দেখাবে। ২ নম্বর ডট দিলে দাগ কমপ্লিট হবে।
+    </div>
+</div>
+
+<!-- দলগত মাপ (Multi-Phone Live Room Modal) -->
+<div class="modal-backdrop" id="teamModal">
+    <div class="modal-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3>👥 একাধিক মোবাইল যুক্ত করুন</h3>
+            <button onclick="closeTeamModal()" style="border:none; background:none; font-size:20px; cursor:pointer;">✖</button>
+        </div>
+        <p style="font-size:12px; color:#475569; margin-top:4px;">২, ৩ বা ৪ জন ব্যক্তি আলাদা মোবাইল নিয়ে একসাথে সোজা দাগ, ত্রিভুজ বা চতুর্ভুজ মাপতে নিচের কোডটি অন্য মোবাইলে দিন:</p>
+
+        <div class="room-code-display">
+            <span style="font-size:11px; color:#1e3a8a; font-weight:700;">আপনার রুম কোড (Room Code)</span>
+            <strong id="myRoomCodeText">----</strong>
+            <span id="teamConnStatus" style="font-size:11px; color:#059669; font-weight:700;">সংযোগ হচ্ছে...</span>
+        </div>
+
+        <label style="font-size:12px; font-weight:700; color:#334155;">আপনি কোন পয়েন্টে দাঁড়িয়ে আছেন?</label>
+        <div class="role-selector">
+            <button class="role-btn active" id="role1" onclick="selectPlayerRole(1)">১ম ব্যক্তি</button>
+            <button class="role-btn" id="role2" onclick="selectPlayerRole(2)">২য় ব্যক্তি</button>
+            <button class="role-btn" id="role3" onclick="selectPlayerRole(3)">৩য় ব্যক্তি</button>
+            <button class="role-btn" id="role4" onclick="selectPlayerRole(4)">৪র্থ ব্যক্তি</button>
+        </div>
+
+        <div style="margin-top:12px; border-top:1px solid #e2e8f0; padding-top:10px;">
+            <label style="font-size:12px; font-weight:700; color:#334155;">অন্যের রুমে যোগ দিতে কোড লিখুন:</label>
+            <div class="join-row">
+                <input type="number" id="joinCodeInput" placeholder="কোড লিখুন" maxlength="4">
+                <button onclick="joinTeamRoom()">যোগ দিন</button>
+            </div>
+        </div>
+
+        <div id="connectedPeersBox" style="margin-top:10px; font-size:12px; color:#1e293b; background:#f8fafc; padding:8px; border-radius:8px;">
+            সক্রিয় সদস্য: আপনি (১ম ব্যক্তি)
+        </div>
+    </div>
+</div>
+
+<script>
+    let mode = 'camera'; // 'camera', 'fieldGrid'
+    let shape = 'line';  // 'line', 'triangle', 'quad', 'circle', 'polygon'
+    let points = [];     // {lat, lng, screenX, screenY, heading}
+    let isDrawingDone = false;
+    let currentGPS = null;
+    let gpsAccuracy = 999;
+
+    // আল্ট্রা-সেন্সিটিভ কম্পাস ও জাইরোস্কোপ ভেরিয়েবল
+    let deviceHeading = 0;
+    let smoothHeading = 0;
+    let hasCompass = false;
+    let lastGyroTime = 0;
+    let currentTurnDeg = 90; // মোবাইল সামান্য ঘোরালেও রিয়েল-টাইম কোণ পরিবর্তন হবে
+
+    // মাল্টি-ফোন (দলগত মাপ) ভেরিয়েবল
+    let mqttClient = null;
+    let roomCode = Math.floor(1000 + Math.random() * 9000).toString();
+    let myRole = 1;
+    let isTeamActive = false;
+    let teamMembers = {};
+
+    let fieldScalePxPerMeter = 6;
+    const videoEl = document.getElementById('cameraFeed');
+    const overlay = document.getElementById('overlayCanvas');
+    const ctx = overlay.getContext('2d');
+    let stream = null;
+
+    const maxPts = { line: 2, triangle: 3, quad: 4, circle: 2, polygon: 30 };
+
+    const shapeInfo = {
+        line: {
+            title: '১) সোজা দাগ পরিমাপ',
+            guide: '<h4>📏 সোজা দাগ মাপার নিয়ম:</h4><b>এককভাবে:</b> নিচে বামদিকে লাল ডটে টাচ করে হেঁটে গিয়ে ২য় ডট দিন।<br><b>দলগতভাবে (২ জন):</b> ওপরে <b>👥 দলগত মাপ</b> বাটনে কোড দিয়ে ২ জন যুক্ত হলে একজন ১ম ডট ও অন্যজন ২য় ডট দিতে পারবেন এবং হাঁটার সাথে সাথে দুজনের স্ক্রিনেই দূরত্ব দেখাবে।'
+        },
+        triangle: {
+            title: '২) ত্রিভুজ পরিমাপ (কম্পাস কোণসহ)',
+            guide: '<h4>📐 ত্রিভুজ মাপার নিয়ম:</h4><b>এককভাবে:</b> ১ম ও ২য় ডট দেওয়ার পর মোবাইল সামান্য ঘোরালেই কোণের ডিগ্রি পরিবর্তিত হবে এবং হলুদ ডট-ডট লাইন ঘুরবে।<br><b>দলগতভাবে (৩ জন):</b> ৩ জন ৩টি কোণায় দাঁড়িয়ে ডট দিলে ৩টি বাহু ও ৩টি কোণের সঠিক ডিগ্রি দেখাবে।'
+        },
+        quad: {
+            title: '৩) চতুর্ভুজ পরিমাপ (কম্পাস ও ৪ বাহু)',
+            guide: '<h4>🏟️ চতুর্ভুজ মাপার নিয়ম:</h4><b>এককভাবে:</b> ২য় ডটের পর ঘুরলে ১ম বাহু নিচে যাবে ও ২য় বাহু বামদিকে উঠবে। মোবাইল সামান্য ঘোরালেই কোণের ডিগ্রি (যেমন ৯০°) পরিবর্তিত হবে।<br><b>দলগতভাবে (৪ জন):</b> ৪ জন ৪ কোণায় দাঁড়িয়ে ডট দিলে পূর্ণ চতুর্ভুজ ও ৪টি কোণ দেখাবে।'
+        },
+        circle: {
+            title: '৪) গোল / বৃত্ত পরিমাপ',
+            guide: '<h4>⭕ গোল (বৃত্ত) মাপার নিয়ম:</h4>কেন্দ্রে ১ নম্বর ও ব্যাসার্ধের দূরত্বে ২ নম্বর ডট দিলেই বৃত্ত তৈরি হবে। মাঠে চুন দিয়ে বৃত্ত আঁকার পর <b>➕ / ➖ বাটন</b> বা দুই আঙুল দিয়ে স্ক্রিনের বৃত্তটি মাঠের গোল দাগের ওপর বসিয়ে সমান হয়েছে কি না যাচাই করুন।'
+        },
+        polygon: {
+            title: '৫) অন্যান্য আকৃতি পরিমাপ',
+            guide: '<h4>⬠ অন্যান্য আকৃতি মাপার নিয়ম:</h4>প্রতিটি মোড়ে গিয়ে ডট দিন ও ঘুরে দাঁড়িয়ে কোণ ও দূরত্ব দেখুন। সব পয়েন্ট দেওয়া শেষ হলে <b>"✅ দাগ শেষ করুন"</b> বাটনে চাপুন।'
+        }
+    };
+
+    function formatDist(meters) {
+        if (meters < 1) {
+            const cm = meters * 100;
+            const inch = meters * 39.3701;
+            return `${cm.toFixed(1)} সেমি. (${inch.toFixed(1)} ইঞ্চি)`;
+        }
+        return `${meters.toFixed(2)} মিটার`;
+    }
+
+    function formatShortDist(meters) {
+        if (meters < 1) return `${(meters * 100).toFixed(0)} সেমি.`;
+        return `${meters.toFixed(1)} মি.`;
+    }
+
+    // ১. ক্যামেরা চালু
+    async function startCamera() {
+        try {
+            if (stream) stream.getTracks().forEach(t => t.stop());
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } },
+                audio: false
+            });
+            videoEl.srcObject = stream;
+        } catch (e) {}
+    }
+
+    // ২. GPS ট্র্যাকিং
+    function initGPS() {
+        if (!navigator.geolocation) return;
+        navigator.geolocation.watchPosition(
+            (pos) => {
+                currentGPS = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                gpsAccuracy = pos.coords.accuracy;
+                const badge = document.getElementById('gpsBadge');
+                badge.innerText = `📡 ±${gpsAccuracy.toFixed(1)}মি.`;
+                badge.classList.toggle('good', gpsAccuracy <= 10);
+
+                if (isTeamActive) {
+                    const prev = teamMembers[myRole] || {};
+                    teamMembers[myRole] = {
+                        lat: currentGPS.lat,
+                        lng: currentGPS.lng,
+                        locked: prev.locked || false,
+                        heading: smoothHeading
+                    };
+                    publishTeamState();
+                    syncTeamToPoints();
+                }
+
+                updateLiveBanner();
+                updateCards();
+            },
+            () => { document.getElementById('gpsBadge').innerText = '📡 GPS নেই'; },
+            { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+        );
+    }
+
+    // ৩. আল্ট্রা-সেন্সিটিভ কম্পাস ও জাইরোস্কোপ সেন্সর
+    // মোবাইল সামান্য ঘোরালেও (০.৫ ডিগ্রিও) কোণের মান তাৎক্ষণিক পরিবর্তিত হবে
+    function initSensors() {
+        const requestSensorPerm = () => {
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                DeviceOrientationEvent.requestPermission().catch(() => {});
+            }
+            if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+                DeviceMotionEvent.requestPermission().catch(() => {});
+            }
+        };
+        document.body.addEventListener('touchstart', requestSensorPerm, { once: true });
+        document.body.addEventListener('click', requestSensorPerm, { once: true });
+
+        window.addEventListener('deviceorientationabsolute', onOrientationData, true);
+        window.addEventListener('deviceorientation', onOrientationData, true);
+
+        // জাইরোস্কোপ দিয়ে সূক্ষ্মতম ঘূর্ণন সাপোর্ট
+        window.addEventListener('devicemotion', (e) => {
+            const rot = e.rotationRate;
+            if (!rot) return;
+            const now = performance.now();
+            // পোর্ট্রেট মোডে ফোন ডানে-বামে ঘোরালে alpha বা beta অক্ষ কাজ করে
+            const yawRate = (rot.alpha !== null && Math.abs(rot.alpha) >= Math.abs(rot.beta || 0)) ? rot.alpha : (rot.beta || 0);
+            if (lastGyroTime > 0 && !hasCompass) {
+                const dt = (now - lastGyroTime) / 1000;
+                if (Math.abs(yawRate) > 0.05) {
+                    deviceHeading = (deviceHeading - yawRate * dt + 360) % 360;
+                    smoothHeading = deviceHeading;
+                    recalculateLiveTurnAngle();
+                }
+            }
+            lastGyroTime = now;
+        });
+    }
+
+    function onOrientationData(e) {
+        let h = null;
+        if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) {
+            h = e.webkitCompassHeading;
+        } else if (e.alpha !== null && e.alpha !== undefined) {
+            h = (360 - e.alpha) % 360;
+        }
+        if (h !== null && !isNaN(h)) {
+            hasCompass = true;
+            deviceHeading = h;
+            // উচ্চ রেসপন্সিভ ফিল্টার (0.75) যাতে সামান্য ঘোরালেও সাথে সাথে ডিগ্রি বদলায়
+            let diff = ((deviceHeading - smoothHeading + 540) % 360) - 180;
+            smoothHeading = (smoothHeading + diff * 0.75 + 360) % 360;
+            recalculateLiveTurnAngle();
+        }
+    }
+
+    function recalculateLiveTurnAngle() {
+        if (points.length >= 2 && !isDrawingDone && (shape === 'triangle' || shape === 'quad' || shape === 'polygon')) {
+            const prevHeading = points[points.length - 1].heading;
+            // signed delta: বাম বা ডান যেদিকেই সামান্য ঘোরানো হোক না কেন, কোণ পরিবর্তিত হবে
+            let signedTurn = ((smoothHeading - prevHeading + 540) % 360) - 180;
+            let absTurn = Math.abs(signedTurn);
+            
+            // অন্তঃস্থ কোণ (180 - ঘোরার পরিমাণ), ১° থেকে ১৭৯° পর্যন্ত সূক্ষ্মভাবে দেখাবে
+            let newAngle = Math.round(180 - absTurn);
+            newAngle = Math.max(1, Math.min(179, newAngle));
+
+            if (newAngle !== currentTurnDeg) {
+                currentTurnDeg = newAngle;
+                updateLiveBanner();
+                updateCards();
+            }
+        }
+    }
+
+    // ৪. দলগত মাপ (Multi-Phone MQTT Sync)
+    function initTeamNetwork() {
+        if (mqttClient) return;
+        mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt');
+        mqttClient.on('connect', () => {
+            document.getElementById('teamConnStatus').innerText = '✅ সার্ভার যুক্ত (কোড শেয়ার করুন)';
+            subscribeRoom(roomCode);
+        });
+        mqttClient.on('message', (topic, message) => {
+            try {
+                const data = JSON.parse(message.toString());
+                if (data.type === 'state' && data.role !== myRole) {
+                    teamMembers[data.role] = data.payload;
+                    isTeamActive = true;
+                    document.getElementById('btnTeamModal').classList.add('connected');
+                    updateTeamListUI();
+                    syncTeamToPoints();
+                } else if (data.type === 'reset') {
+                    teamMembers = {};
+                    points = [];
+                    isDrawingDone = false;
+                    updateControlsVisibility();
+                    updateLiveBanner();
+                    updateCards();
+                }
+            } catch (err) {}
+        });
+    }
+
+    function subscribeRoom(code) {
+        if (!mqttClient) return;
+        mqttClient.subscribe(`fieldmarker_pro_room_${code}`);
+    }
+
+    function publishTeamState() {
+        if (!mqttClient || !mqttClient.connected) return;
+        const msg = JSON.stringify({
+            type: 'state',
+            role: myRole,
+            payload: teamMembers[myRole]
+        });
+        mqttClient.publish(`fieldmarker_pro_room_${roomCode}`, msg);
+    }
+
+    function openTeamModal() {
+        document.getElementById('teamModal').style.display = 'flex';
+        document.getElementById('myRoomCodeText').innerText = roomCode;
+        initTeamNetwork();
+    }
+
+    function closeTeamModal() {
+        document.getElementById('teamModal').style.display = 'none';
+    }
+
+    function selectPlayerRole(r) {
+        myRole = r;
+        [1, 2, 3, 4].forEach(i => document.getElementById(`role${i}`).classList.toggle('active', i === r));
+        isTeamActive = true;
+        document.getElementById('btnTeamModal').classList.add('connected');
+        if (currentGPS) {
+            teamMembers[myRole] = { lat: currentGPS.lat, lng: currentGPS.lng, locked: false, heading: smoothHeading };
+            publishTeamState();
+        }
+        updateTeamListUI();
+    }
+
+    function joinTeamRoom() {
+        const val = document.getElementById('joinCodeInput').value.trim();
+        if (val.length < 4) {
+            alert('সঠিক ৪-অঙ্কের রুম কোড লিখুন।');
+            return;
+        }
+        roomCode = val;
+        document.getElementById('myRoomCodeText').innerText = roomCode;
+        subscribeRoom(roomCode);
+        isTeamActive = true;
+        document.getElementById('btnTeamModal').classList.add('connected');
+        if (currentGPS) {
+            teamMembers[myRole] = { lat: currentGPS.lat, lng: currentGPS.lng, locked: false, heading: smoothHeading };
+            publishTeamState();
+        }
+        updateTeamListUI();
+        alert(`রুম ${roomCode}-এ যুক্ত হয়েছেন! এখন মাঠে গিয়ে নিজের পয়েন্টে লাল ডটে টাচ করুন।`);
+    }
+
+    function updateTeamListUI() {
+        const box = document.getElementById('connectedPeersBox');
+        const roles = Object.keys(teamMembers).sort();
+        if (roles.length === 0) {
+            box.innerText = `সক্রিয় সদস্য: আপনি (${myRole}নং ব্যক্তি)`;
+            return;
+        }
+        const names = roles.map(r => `${r}নং ব্যক্তি ${teamMembers[r].locked ? '📍(ডট দিয়েছেন)' : '🚶(হাঁটছেন)'}`);
+        box.innerText = `যুক্ত সদস্যরা: ${names.join(' | ')}`;
+    }
+
+    function syncTeamToPoints() {
+        if (!isTeamActive) return;
+        const needed = maxPts[shape];
+        const activeRoles = Object.keys(teamMembers).map(Number).sort();
+        if (activeRoles.length === 0) return;
+
+        const w = overlay.width;
+        const h = overlay.height;
+        const newPts = [];
+
+        const layout = [
+            { x: w * 0.24, y: h * 0.76 },
+            { x: w * 0.24, y: h * 0.26 },
+            { x: w * 0.78, y: h * 0.26 },
+            { x: w * 0.78, y: h * 0.76 }
+        ];
+
+        activeRoles.slice(0, needed).forEach((r, idx) => {
+            const m = teamMembers[r];
+            newPts.push({
+                lat: m.lat,
+                lng: m.lng,
+                screenX: layout[idx].x,
+                screenY: layout[idx].y,
+                heading: m.heading || 0,
+                locked: m.locked,
+                role: r
+            });
+        });
+
+        points = newPts;
+        const allLocked = (points.length >= needed) && points.every(p => p.locked);
+        isDrawingDone = allLocked;
+
+        updateControlsVisibility();
+        updateLiveBanner();
+        updateCards();
+    }
+
+    function calcGpsCornerAngle(pPrev, pCurr, pNext) {
+        const a = haversine(pCurr, pNext);
+        const b = haversine(pPrev, pCurr);
+        const c = haversine(pPrev, pNext);
+        if (a < 0.05 || b < 0.05) return calcScreenCornerAngle(pPrev, pCurr, pNext);
+        const cosC = Math.max(-1, Math.min(1, (a * a + b * b - c * c) / (2 * a * b)));
+        const deg = Math.round(Math.acos(cosC) * 180 / Math.PI);
+        return isNaN(deg) ? 0 : deg;
+    }
+
+    function calcScreenCornerAngle(pPrev, pCurr, pNext) {
+        if (!pPrev || !pCurr || !pNext) return 0;
+        const v1x = pPrev.screenX - pCurr.screenX, v1y = pPrev.screenY - pCurr.screenY;
+        const v2x = pNext.screenX - pCurr.screenX, v2y = pNext.screenY - pCurr.screenY;
+        const mag1 = Math.hypot(v1x, v1y), mag2 = Math.hypot(v2x, v2y);
+        if (mag1 < 0.001 || mag2 < 0.001) return 0;
+        const cosA = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (mag1 * mag2)));
+        const deg = Math.round(Math.acos(cosA) * 180 / Math.PI);
+        return isNaN(deg) ? 0 : deg;
+    }
+
+    // ওপরের ভাসমান ব্যাজ আপডেট
+    function updateLiveBanner() {
+        const banner = document.getElementById('liveDistBanner');
+        const labelEl = document.getElementById('liveBannerLabel');
+        const valEl = document.getElementById('liveBannerVal');
+        const angEl = document.getElementById('liveBannerAngle');
+
+        if (points.length === 0) {
+            banner.style.display = 'none';
+            return;
+        }
+
+        banner.style.display = 'flex';
+        angEl.style.display = 'none';
+
+        if (isTeamActive && points.length >= 2) {
+            const d = haversine(points[0], points[1]);
+            labelEl.innerText = shape === 'line' ? '👥 দুজনের দূরত্ব:' : '👥 দলগত পরিমাপ:';
+            valEl.innerText = formatDist(d);
+            if (points.length >= 3) {
+                angEl.style.display = 'inline';
+                angEl.innerText = `| কোণ: ${calcGpsCornerAngle(points[0], points[1], points[2])}°`;
+            }
+            return;
+        }
+
+        if (!isDrawingDone) {
+            const lastPt = points[points.length - 1];
+            const liveD = currentGPS ? haversine(lastPt, currentGPS) : 0;
+            labelEl.innerText = `🚶 ${points.length} নং থেকে:`;
+            valEl.innerText = formatDist(liveD);
+
+            if (points.length >= 2 && (shape === 'triangle' || shape === 'quad' || shape === 'polygon')) {
+                angEl.style.display = 'inline';
+                angEl.innerText = `| কম্পাস কোণ: ${currentTurnDeg}°`;
+            }
+        } else if (points.length >= 2) {
+            if (shape === 'circle') {
+                const r = haversine(points[0], points[1]);
+                labelEl.innerText = `⭕ ব্যাসার্ধ:`;
+                valEl.innerText = formatDist(r);
+            } else if (shape === 'line') {
+                const d = haversine(points[0], points[1]);
+                labelEl.innerText = `📏 মোট দূরত্ব:`;
+                valEl.innerText = formatDist(d);
+            } else {
+                let perim = 0;
+                for (let i = 0; i < points.length; i++) {
+                    perim += haversine(points[i], points[(i + 1) % points.length]);
+                }
+                labelEl.innerText = `📐 পরিসীমা:`;
+                valEl.innerText = formatDist(perim);
+            }
+        }
+    }
+
+    // ৫. লাল ডটে টাচ করলে পয়েন্ট যুক্ত হবে
+    function tapRedDot() {
+        const lat = currentGPS ? currentGPS.lat : 23.8103;
+        const lng = currentGPS ? currentGPS.lng : 90.4125;
+
+        if (isTeamActive) {
+            teamMembers[myRole] = { lat, lng, locked: true, heading: smoothHeading };
+            publishTeamState();
+            updateTeamListUI();
+            syncTeamToPoints();
+            return;
+        }
+
+        if (isDrawingDone || points.length >= maxPts[shape]) return;
+
+        const w = overlay.width;
+        const h = overlay.height;
+        const count = points.length;
+
+        // ১ম ডট: স্ক্রিনের বামদিকে নিচে
+        if (count === 0) {
+            points.push({ lat, lng, screenX: w * 0.24, screenY: h * 0.78, heading: smoothHeading });
+        }
+        // ২য় ডট: ১ম বাহু স্ক্রিনের বামদিকে কমপ্লিট হবে এবং বর্তমান কম্পাস দিক সংরক্ষণ হবে
+        else if (count === 1) {
+            points.push({ lat, lng, screenX: w * 0.24, screenY: h * 0.28, heading: smoothHeading });
+            currentTurnDeg = 180; // ঠিক এই মুহূর্তে না ঘোরা পর্যন্ত ১৮০° (সোজা), সামান্য ঘোরালেই কমতে থাকবে
+            recalculateLiveTurnAngle();
+        }
+        // ৩য় ডট: ঘুরে দাঁড়ালে ১ম বাহু নিচে বাম থেকে ডানে যাবে, ২য় বাহু বামদিকে উঠবে
+        else if (count === 2) {
+            const baseLeftX = w * 0.24;
+            const baseBottomY = h * 0.76;
+            const baseWidth = Math.min(w * 0.54, 195);
+
+            points[1].screenX = baseLeftX;
+            points[1].screenY = baseBottomY;
+            points[0].screenX = baseLeftX + baseWidth;
+            points[0].screenY = baseBottomY;
+
+            const rad = currentTurnDeg * Math.PI / 180;
+            const sideLen = Math.min(h * 0.46, 185);
+            const p3x = baseLeftX + Math.cos(rad) * sideLen;
+            const p3y = baseBottomY - Math.sin(rad) * sideLen;
+
+            points.push({ lat, lng, screenX: p3x, screenY: p3y, heading: smoothHeading });
+            currentTurnDeg = 180;
+            recalculateLiveTurnAngle();
+        }
+        // ৪র্থ ডট (চতুর্ভুজের ৪র্থ বাহু):
+        // ১ম বাহু স্ক্রিনের ডানদিকে চলে যাবে, ২য় বাহু নিচে থাকবে, ৩য় বাহু বামদিকে শুরু হবে
+        else if (count === 3) {
+            const leftX = w * 0.24;
+            const rightX = Math.min(w * 0.78, leftX + 195);
+            const bottomY = h * 0.76;
+            const topY = h * 0.28;
+
+            points[0].screenX = rightX;
+            points[0].screenY = topY;
+            points[1].screenX = rightX;
+            points[1].screenY = bottomY;
+
+            points[2].screenX = leftX;
+            points[2].screenY = bottomY;
+
+            const rad = currentTurnDeg * Math.PI / 180;
+            const side3Len = Math.min(h * 0.46, 185);
+            const p4x = leftX + Math.cos(rad) * side3Len;
+            const p4y = bottomY - Math.sin(rad) * side3Len;
+
+            points.push({ lat, lng, screenX: p4x, screenY: p4y, heading: smoothHeading });
+        } else {
+            const rad = currentTurnDeg * Math.PI / 180;
+            const last = points[points.length - 1];
+            points.push({
+                lat, lng,
+                screenX: Math.max(25, Math.min(w - 25, last.screenX + Math.cos(rad) * 85)),
+                screenY: Math.max(45, Math.min(h - 35, last.screenY - Math.sin(rad) * 85)),
+                heading: smoothHeading
+            });
+            currentTurnDeg = 180;
+        }
+
+        if (shape !== 'polygon' && points.length >= maxPts[shape]) {
+            isDrawingDone = true;
+        }
+
+        updateControlsVisibility();
+        updateLiveBanner();
+        updateCards();
+    }
+
+    function finishDrawing() {
+        isDrawingDone = true;
+        updateControlsVisibility();
+        updateLiveBanner();
+        updateCards();
+    }
+
+    function updateControlsVisibility() {
+        const dot = document.getElementById('bottomRedDot');
+        const pill = document.getElementById('tapHintPill');
+        const finishBtn = document.getElementById('btnFinishPoly');
+        const zoomBar = document.getElementById('zoomControls');
+
+        const showZoom = (mode === 'fieldGrid') || (shape === 'circle' && isDrawingDone);
+        zoomBar.style.display = showZoom ? 'flex' : 'none';
+
+        if (isDrawingDone) {
+            dot.style.display = 'none';
+            pill.style.display = 'none';
+            finishBtn.style.display = 'none';
+        } else {
+            dot.style.display = 'flex';
+            pill.style.display = 'block';
+            if (isTeamActive) {
+                const locked = teamMembers[myRole]?.locked;
+                pill.innerText = locked ? `✅ আপনার (${myRole}নং) ডট দেওয়া হয়েছে` : `${myRole}নং ব্যক্তি: নিজের ডট দিতে টাচ করুন`;
+            } else {
+                pill.innerText = points.length === 0
+                    ? 'বামদিকে ১ নম্বর পয়েন্ট দিতে লাল ডটে টাচ করুন'
+                    : `${points.length + 1} নম্বর পয়েন্ট দিতে লাল ডটে টাচ করুন`;
+            }
+            finishBtn.style.display = (shape === 'polygon' && points.length >= 2) ? 'flex' : 'none';
+        }
+    }
+
+    function adjustScale(factor) {
+        if (mode === 'fieldGrid') {
+            fieldScalePxPerMeter = Math.max(1.2, Math.min(40, fieldScalePxPerMeter * factor));
+        } else if (shape === 'circle' && points.length === 2) {
+            const dx = points[1].screenX - points[0].screenX;
+            const dy = points[1].screenY - points[0].screenY;
+            points[1].screenX = points[0].screenX + dx * factor;
+            points[1].screenY = points[0].screenY + dy * factor;
+        }
+    }
+
+    function switchMode(newMode) {
+        mode = newMode;
+        document.getElementById('tabCamera').classList.toggle('active', mode === 'camera');
+        document.getElementById('tabFieldGrid').classList.toggle('active', mode === 'fieldGrid');
+
+        videoEl.style.display = mode === 'camera' ? 'block' : 'none';
+
+        updateControlsVisibility();
+        updateLiveBanner();
+
+        if (mode === 'camera') startCamera();
+    }
+
+    // বিন্দু ড্র্যাগ ও দুই আঙুলে জুম
+    let dragIdx = -1;
+    let initialPinchDist = 0;
+
+    function getTouchPos(e) {
+        const rect = overlay.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function onDragStart(e) {
+        if (e.touches && e.touches.length === 2) {
+            initialPinchDist = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+            );
+            if (e.cancelable) e.preventDefault();
+            return;
+        }
+        if (points.length === 0) return;
+        const pos = getTouchPos(e);
+        let closest = -1;
+        let minDist = 45;
+        for (let i = 0; i < points.length; i++) {
+            const d = Math.hypot(pos.x - points[i].screenX, pos.y - points[i].screenY);
+            if (d < minDist) {
+                minDist = d;
+                closest = i;
+            }
+        }
+        if (closest !== -1) {
+            dragIdx = closest;
+            if (e.cancelable) e.preventDefault();
+        }
+    }
+
+    function onDragMove(e) {
+        if (e.touches && e.touches.length === 2 && initialPinchDist > 0) {
+            if (e.cancelable) e.preventDefault();
+            const newDist = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+            );
+            adjustScale(newDist / initialPinchDist);
+            initialPinchDist = newDist;
+            return;
+        }
+        if (dragIdx === -1) return;
+        if (e.cancelable) e.preventDefault();
+        const pos = getTouchPos(e);
+        points[dragIdx].screenX = Math.max(15, Math.min(overlay.width - 15, pos.x));
+        points[dragIdx].screenY = Math.max(15, Math.min(overlay.height - 15, pos.y));
+        updateCards();
+    }
+
+    function onDragEnd() {
+        dragIdx = -1;
+        initialPinchDist = 0;
+    }
+
+    overlay.addEventListener('touchstart', onDragStart, { passive: false });
+    overlay.addEventListener('touchmove', onDragMove, { passive: false });
+    overlay.addEventListener('touchend', onDragEnd);
+    overlay.addEventListener('mousedown', onDragStart);
+    window.addEventListener('mousemove', onDragMove);
+    window.addEventListener('mouseup', onDragEnd);
+
+    function setShape(s) {
+        shape = s;
+        points = [];
+        isDrawingDone = false;
+        currentTurnDeg = 180;
+        document.querySelectorAll('.shape-btn').forEach(b => b.classList.toggle('active', b.dataset.shape === s));
+        document.getElementById('sheetTitle').innerText = shapeInfo[s].title;
+        document.getElementById('methodGuideText').innerHTML = shapeInfo[s].guide;
+        updateControlsVisibility();
+        updateLiveBanner();
+        updateCards();
+    }
+
+    function undoPoint() {
+        if (isTeamActive && teamMembers[myRole]) {
+            teamMembers[myRole].locked = false;
+            publishTeamState();
+            syncTeamToPoints();
+            return;
+        }
+        points.pop();
+        isDrawingDone = false;
+        updateControlsVisibility();
+        updateLiveBanner();
+        updateCards();
+    }
+
+    function resetAll() {
+        points = [];
+        isDrawingDone = false;
+        if (isTeamActive) {
+            teamMembers = {};
+            if (mqttClient && mqttClient.connected) {
+                mqttClient.publish(`fieldmarker_pro_room_${roomCode}`, JSON.stringify({ type: 'reset' }));
+            }
+            updateTeamListUI();
+        }
+        updateControlsVisibility();
+        updateLiveBanner();
+        updateCards();
+    }
+
+    function haversine(p1, p2) {
+        const R = 6371000;
+        const dLat = (p2.lat - p1.lat) * Math.PI / 180;
+        const dLng = (p2.lng - p1.lng) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) ** 2 +
+                  Math.cos(p1.lat * Math.PI / 180) * Math.cos(p2.lat * Math.PI / 180) *
+                  Math.sin(dLng / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // নিচের পরিমাপ কার্ড আপডেট
+    function updateCards() {
+        const box = document.getElementById('cardsContainer');
+        document.getElementById('pointCountBadge').innerText = `পয়েন্ট: ${points.length} / ${maxPts[shape]}`;
+        box.innerHTML = '';
+
+        const addCard = (label, value) => {
+            box.innerHTML += `
+                <div class="measure-card">
+                    <span class="label">${label}</span>
+                    <span class="value">${value}</span>
+                </div>`;
+        };
+
+        if (shape === 'line') {
+            let dist = 0;
+            if (points.length >= 2) dist = haversine(points[0], points[1]);
+            else if (points.length === 1 && currentGPS) dist = haversine(points[0], currentGPS);
+
+            addCard(isTeamActive ? 'দুজনের মধ্যবর্তী দূরত্ব' : 'মোট দূরত্ব', formatDist(dist));
+            addCard('সেন্টিমিটার ও ইঞ্চি', `${(dist * 100).toFixed(1)} সেমি. / ${(dist * 39.3701).toFixed(1)} ইঞ্চি`);
+            addCard('দূরত্ব (ফুট ও গজ)', `${(dist * 3.28084).toFixed(2)} ফুট / ${(dist * 1.09361).toFixed(2)} গজ`);
+            addCard('মাঝখানের দাগ (Center)', formatDist(dist / 2));
+        }
+        else if (shape === 'triangle') {
+            if (points.length < 3) {
+                const d1 = (points.length === 2) ? haversine(points[0], points[1]) : (points.length === 1 && currentGPS ? haversine(points[0], currentGPS) : 0);
+                addCard(points.length === 1 ? 'লাইভ দূরত্ব (১ম বাহু)' : '১ম বাহুর দৈর্ঘ্য', formatDist(d1));
+                addCard('কম্পাস কোণ (ডিগ্রি)', points.length === 2 ? `${currentTurnDeg}° (সামান্য ঘোরালেই বদলাবে)` : '২য় পয়েন্ট দিন');
+            } else {
+                const a = haversine(points[1], points[2]);
+                const b = haversine(points[0], points[2]);
+                const c = haversine(points[0], points[1]);
+                const perim = a + b + c;
+                const s = perim / 2;
+                const area = Math.sqrt(Math.max(0, s * (s - a) * (s - b) * (s - c)));
+
+                const ang1 = isTeamActive ? calcGpsCornerAngle(points[2], points[0], points[1]) : calcScreenCornerAngle(points[2], points[0], points[1]);
+                const ang2 = isTeamActive ? calcGpsCornerAngle(points[0], points[1], points[2]) : calcScreenCornerAngle(points[0], points[1], points[2]);
+                const ang3 = isTeamActive ? calcGpsCornerAngle(points[1], points[2], points[0]) : calcScreenCornerAngle(points[1], points[2], points[0]);
+
+                addCard('৩ বাহুর দৈর্ঘ্য', `${formatShortDist(c)}, ${formatShortDist(a)}, ${formatShortDist(b)}`);
+                addCard('মোট পরিসীমা', formatDist(perim));
+                addCard('ক্ষেত্রফল', `${area.toFixed(2)} বর্গমিটার`);
+                addCard('ত্রিভুজের ৩ কোণ', `${ang1}°, ${ang2}°, ${ang3}°`);
+            }
+        }
+        else if (shape === 'quad') {
+            if (points.length < 4) {
+                const liveSeg = (points.length >= 1 && currentGPS) ? haversine(points[points.length - 1], currentGPS) : 0;
+                addCard('বর্তমান বাহুর দূরত্ব', formatDist(liveSeg));
+                addCard('বর্তমান কম্পাস কোণ', points.length >= 2 ? `${currentTurnDeg}°` : `${points.length} / ৪টি পয়েন্ট`);
+            } else {
+                const s1 = haversine(points[0], points[1]);
+                const s2 = haversine(points[1], points[2]);
+                const s3 = haversine(points[2], points[3]);
+                const s4 = haversine(points[3], points[0]);
+                const d1 = haversine(points[0], points[2]);
+                const d2 = haversine(points[1], points[3]);
+
+                const c1 = isTeamActive ? calcGpsCornerAngle(points[3], points[0], points[1]) : calcScreenCornerAngle(points[3], points[0], points[1]);
+                const c2 = isTeamActive ? calcGpsCornerAngle(points[0], points[1], points[2]) : calcScreenCornerAngle(points[0], points[1], points[2]);
+                const c3 = isTeamActive ? calcGpsCornerAngle(points[1], points[2], points[3]) : calcScreenCornerAngle(points[1], points[2], points[3]);
+                const c4 = isTeamActive ? calcGpsCornerAngle(points[2], points[3], points[0]) : calcScreenCornerAngle(points[2], points[3], points[0]);
+
+                addCard('দৈর্ঘ্য (১ম ও ৩য় বাহু)', `${formatShortDist(s1)} ও ${formatShortDist(s3)}`);
+                addCard('প্রস্থ (২য় ও ৪র্থ বাহু)', `${formatShortDist(s2)} ও ${formatShortDist(s4)}`);
+                addCard('১ম ও ২য় কর্ণ', `${formatShortDist(d1)} ও ${formatShortDist(d2)}`);
+                addCard('চতুর্ভুজের ৪ কোণ', `${c1}°, ${c2}°, ${c3}°, ${c4}°`);
+            }
+        }
+        else if (shape === 'circle') {
+            let r = 0;
+            if (points.length === 2) r = haversine(points[0], points[1]);
+            else if (points.length === 1 && currentGPS) r = haversine(points[0], currentGPS);
+
+            addCard('ব্যাসার্ধ (Radius)', formatDist(r));
+            addCard('ব্যাস (Diameter)', formatDist(r * 2));
+            addCard('পরিধি (চুন দেওয়ার দাগ)', formatDist(2 * Math.PI * r));
+            addCard('ক্ষেত্রফল', `${(Math.PI * r * r).toFixed(2)} বর্গমিটার`);
+        }
+        else if (shape === 'polygon') {
+            let perim = 0;
+            for (let i = 0; i < points.length; i++) {
+                if (i < points.length - 1 || (isDrawingDone && points.length >= 3)) {
+                    perim += haversine(points[i], points[(i + 1) % points.length]);
+                }
+            }
+            const liveSeg = (!isDrawingDone && points.length >= 1 && currentGPS) ? haversine(points[points.length - 1], currentGPS) : 0;
+            addCard('বর্তমান অংশের দূরত্ব', formatDist(liveSeg));
+            addCard('মোট পরিসীমা', formatDist(perim));
+        }
+    }
+
+    function drawSideBadge(text, x, y, bgColor = 'rgba(15, 23, 42, 0.92)', textColor = '#fde047') {
+        ctx.save();
+        ctx.font = 'bold 12px sans-serif';
+        const w = ctx.measureText(text).width + 12;
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(x - w / 2, y - 11, w, 22);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - w / 2, y - 11, w, 22);
+        ctx.fillStyle = textColor;
+        ctx.textAlign = 'center';
+        ctx.fillText(text, x, y + 4);
+        ctx.restore();
+    }
+
+    function drawEmptyFieldGrid() {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, overlay.width, overlay.height);
+
+        let meterStep = 10;
+        if (fieldScalePxPerMeter >= 20) meterStep = 1;
+        else if (fieldScalePxPerMeter >= 8) meterStep = 5;
+        else if (fieldScalePxPerMeter < 2.5) meterStep = 25;
+
+        const stepPx = meterStep * fieldScalePxPerMeter;
+        const cx = overlay.width * 0.24;
+        const cy = overlay.height * 0.78;
+
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.20)';
+        ctx.lineWidth = 1;
+
+        for (let x = cx % stepPx; x < overlay.width; x += stepPx) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, overlay.height); ctx.stroke();
+        }
+        for (let y = cy % stepPx; y < overlay.height; y += stepPx) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(overlay.width, y); ctx.stroke();
+        }
+
+        drawSideBadge(`ফাঁকা মাঠ স্কেল: ১ ঘর = ${meterStep} মিটার`, overlay.width / 2, overlay.height - 16, 'rgba(30, 58, 138, 0.9)', '#93c5fd');
+    }
+
+    // মূল ক্যানভাস রেন্ডারিং লুপ
+    function renderLoop() {
+        const vp = document.querySelector('.viewport');
+        if (overlay.width !== vp.clientWidth || overlay.height !== vp.clientHeight) {
+            overlay.width = vp.clientWidth;
+            overlay.height = vp.clientHeight;
+        }
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+        if (mode === 'fieldGrid') drawEmptyFieldGrid();
+
+        if (points.length > 0) {
+            const w = overlay.width;
+            const h = overlay.height;
+
+            // একক মোডে মোবাইল ঘোরানোর জ্যামিতিক প্রিভিউ
+            if (!isTeamActive && !isDrawingDone) {
+                const lastPt = points[points.length - 1];
+                const liveMeters = currentGPS ? haversine(lastPt, currentGPS) : 0;
+                const progressPx = Math.min(h * 0.46, Math.max(55, liveMeters * (mode === 'fieldGrid' ? fieldScalePxPerMeter : 4.2)));
+
+                // ১) ২য় পয়েন্ট দেওয়ার পর (ত্রিভুজ বা চতুর্ভুজের ২য় বাহু):
+                // ১ম বাহু নিচে বাম থেকে ডানে থাকবে, এবং ২য় হলুদ ডট-ডট বাহু বামদিকে কোণ অনুযায়ী উঠবে
+                if (points.length === 2 && (shape === 'triangle' || shape === 'quad' || shape === 'polygon')) {
+                    const pivotX = w * 0.24;
+                    const pivotY = h * 0.76;
+                    const baseEndX = Math.min(w * 0.78, pivotX + 190);
+
+                    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.moveTo(baseEndX, pivotY); ctx.lineTo(pivotX, pivotY); ctx.stroke();
+                    drawSideBadge(formatShortDist(haversine(points[0], points[1])), (pivotX + baseEndX) / 2, pivotY + 20);
+
+                    const rad = currentTurnDeg * Math.PI / 180;
+                    const tipX = Math.max(25, Math.min(w - 25, pivotX + Math.cos(rad) * progressPx));
+                    const tipY = Math.max(50, Math.min(h - 35, pivotY - Math.sin(rad) * progressPx));
+
+                    ctx.save(); ctx.setLineDash([7, 7]); ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
+                    ctx.beginPath(); ctx.moveTo(pivotX, pivotY); ctx.lineTo(tipX, tipY); ctx.stroke();
+                    ctx.restore();
+
+                    ctx.save(); ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 2.5;
+                    ctx.beginPath(); ctx.arc(pivotX, pivotY, 34, -rad, 0); ctx.stroke();
+                    ctx.restore();
+
+                    drawSideBadge(`${currentTurnDeg}°`, pivotX + 46, pivotY - 24, 'rgba(6, 78, 59, 0.95)', '#6ee7b7');
+                    drawSideBadge(formatShortDist(liveMeters), (pivotX + tipX) / 2 - 12, (pivotY + tipY) / 2 - 12);
+                    ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(tipX, tipY, 7, 0, Math.PI * 2); ctx.fill();
+                }
+                // ২) চতুর্ভুজের ৩য় পয়েন্ট দেওয়ার পর (৪র্থ বাহু তৈরির সময়):
+                else if (points.length === 3 && (shape === 'quad' || shape === 'polygon')) {
+                    const leftX = w * 0.24;
+                    const rightX = Math.min(w * 0.78, leftX + 190);
+                    const bottomY = h * 0.76;
+                    const topY = h * 0.28;
+
+                    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(rightX, topY);
+                    ctx.lineTo(rightX, bottomY);
+                    ctx.lineTo(leftX, bottomY);
+                    ctx.stroke();
+
+                    drawSideBadge(formatShortDist(haversine(points[0], points[1])), rightX - 28, (topY + bottomY) / 2);
+                    drawSideBadge(formatShortDist(haversine(points[1], points[2])), (leftX + rightX) / 2, bottomY + 20);
+
+                    const rad = currentTurnDeg * Math.PI / 180;
+                    const tipX = Math.max(25, Math.min(w - 25, leftX + Math.cos(rad) * progressPx));
+                    const tipY = Math.max(50, Math.min(h - 35, bottomY - Math.sin(rad) * progressPx));
+
+                    ctx.save(); ctx.setLineDash([7, 7]); ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
+                    ctx.beginPath(); ctx.moveTo(leftX, bottomY); ctx.lineTo(tipX, tipY); ctx.stroke();
+                    ctx.restore();
+
+                    ctx.save(); ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 2.5;
+                    ctx.beginPath(); ctx.arc(leftX, bottomY, 34, -rad, 0); ctx.stroke();
+                    ctx.restore();
+
+                    drawSideBadge(`${currentTurnDeg}°`, leftX + 46, bottomY - 24, 'rgba(6, 78, 59, 0.95)', '#6ee7b7');
+                    drawSideBadge(formatShortDist(liveMeters), (leftX + tipX) / 2 - 10, (bottomY + tipY) / 2 - 12);
+                    ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(tipX, tipY, 7, 0, Math.PI * 2); ctx.fill();
+                }
+                // ৩) ১ম বাহু তৈরির সময়: স্ক্রিনের বামদিকে নিচ থেকে উপরে ডট-ডট লাইন এগোবে
+                else {
+                    const tipX = lastPt.screenX;
+                    const tipY = Math.max(50, lastPt.screenY - progressPx);
+
+                    ctx.save(); ctx.setLineDash([7, 7]); ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3.5;
+                    ctx.beginPath(); ctx.moveTo(lastPt.screenX, lastPt.screenY); ctx.lineTo(tipX, tipY); ctx.stroke();
+                    ctx.restore();
+
+                    ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(tipX, tipY, 7, 0, Math.PI * 2); ctx.fill();
+                    drawSideBadge(formatShortDist(liveMeters), tipX + 44, (lastPt.screenY + tipY) / 2);
+                }
+            }
+
+            // বৃত্ত (Circle) আঁকা
+            if (shape === 'circle' && points.length === 2) {
+                const rPx = Math.hypot(points[1].screenX - points[0].screenX, points[1].screenY - points[0].screenY);
+                ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4;
+                ctx.fillStyle = 'rgba(59, 130, 246, 0.14)';
+                ctx.beginPath(); ctx.arc(points[0].screenX, points[0].screenY, rPx, 0, Math.PI * 2);
+                ctx.fill(); ctx.stroke();
+
+                ctx.save(); ctx.setLineDash([6, 6]); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+                ctx.beginPath(); ctx.moveTo(points[0].screenX, points[0].screenY); ctx.lineTo(points[1].screenX, points[1].screenY); ctx.stroke();
+                ctx.restore();
+
+                drawSideBadge(`ব্যাসার্ধ: ${formatShortDist(haversine(points[0], points[1]))}`, (points[0].screenX + points[1].screenX) / 2, (points[0].screenY + points[1].screenY) / 2);
+            } 
+            // কমপ্লিট হওয়া সাদা দাগ বা দলগত মাপের দাগ
+            else if (points.length >= 2 && (isDrawingDone || shape === 'line' || isTeamActive)) {
+                ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+                ctx.fillStyle = 'rgba(59, 130, 246, 0.18)';
+                ctx.beginPath();
+                points.forEach((p, i) => i === 0 ? ctx.moveTo(p.screenX, p.screenY) : ctx.lineTo(p.screenX, p.screenY));
+                if (points.length >= 3 && shape !== 'line' && (shape !== 'polygon' || isDrawingDone)) {
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.stroke();
+
+                const segs = (points.length >= 3 && shape !== 'line' && (shape !== 'polygon' || isDrawingDone)) ? points.length : points.length - 1;
+                for (let i = 0; i < segs; i++) {
+                    const pA = points[i];
+                    const pB = points[(i + 1) % points.length];
+                    const d = haversine(pA, pB);
+                    drawSideBadge(formatShortDist(d), (pA.screenX + pB.screenX) / 2, (pA.screenY + pB.screenY) / 2);
+                }
+
+                // ত্রিভুজ ও চতুর্ভুজের কোণসমূহ দেখানো
+                if (points.length >= 3) {
+                    for (let i = 0; i < points.length; i++) {
+                        const prev = points[(i - 1 + points.length) % points.length];
+                        const curr = points[i];
+                        const next = points[(i + 1) % points.length];
+                        const deg = isTeamActive ? calcGpsCornerAngle(prev, curr, next) : calcScreenCornerAngle(prev, curr, next);
+                        drawSideBadge(`${deg}°`, curr.screenX, curr.screenY - 24, 'rgba(6, 78, 59, 0.94)', '#6ee7b7');
+                    }
+                }
+            }
+
+            // খুঁটি (১, ২, ৩, ৪ নম্বর গোল চিহ্ন) আঁকা
+            if (isDrawingDone || points.length <= 1 || shape === 'circle' || isTeamActive) {
+                points.forEach((p, i) => {
+                    const isDragging = (i === dragIdx);
+                    ctx.fillStyle = i === 0 ? '#ef4444' : '#f59e0b';
+                    ctx.beginPath(); ctx.arc(p.screenX, p.screenY, isDragging ? 18 : 14, 0, Math.PI * 2); ctx.fill();
+                    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = isDragging ? 3.5 : 2.5; ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+                    ctx.fillText(p.role || (i + 1), p.screenX, p.screenY + 4.5);
+                });
+            }
+        }
+
+        requestAnimationFrame(renderLoop);
+    }
+
+    // অ্যাপ শুরু
+    initGPS();
+    initSensors();
+    startCamera();
+    updateControlsVisibility();
+    updateCards();
+    renderLoop();
+</script>
+</body>
+</html>
