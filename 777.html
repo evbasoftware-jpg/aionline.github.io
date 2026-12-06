@@ -3,8 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
-    <title>খেলার মাঠ পরিমাপক (Compass AR + Multi-Phone Sync)</title>
-    <!-- একাধিক মোবাইল রিয়েল-টাইম যুক্ত করার জন্য হালকা MQTT ক্লায়েন্ট -->
+    <title>খেলার মাঠ পরিমাপক (Smart Compass + Touch Angle)</title>
     <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
     <style>
         :root {
@@ -105,6 +104,21 @@
         }
         .live-dist-banner span.val { color: #fde047; font-size: 14px; }
         .live-dist-banner span.ang { color: #4ade80; font-size: 14px; }
+
+        /* সেন্সর স্ট্যাটাস ট্যাগ */
+        .sensor-pill {
+            position: absolute;
+            top: 46px;
+            right: 10px;
+            background: rgba(15, 23, 42, 0.85);
+            color: #93c5fd;
+            border: 1px solid #3b82f6;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 12px;
+            z-index: 35;
+        }
 
         /* নিচের বামদিকে থাকা পয়েন্ট দেওয়ার লাল ডট */
         .bottom-red-dot {
@@ -255,7 +269,6 @@
 </head>
 <body>
 
-<!-- উপরের মোড বার ("ছবি" এবং "ম্যাপ" বাদ দেওয়া হয়েছে) -->
 <div class="top-bar">
     <div class="mode-tabs">
         <button class="tab-btn active" id="tabCamera" onclick="switchMode('camera')">📷 ক্যামেরা</button>
@@ -267,7 +280,6 @@
     </div>
 </div>
 
-<!-- ৫টি আকৃতি নির্বাচন -->
 <div class="shape-bar">
     <button class="shape-btn active" data-shape="line" onclick="setShape('line')">১) সোজা দাগ</button>
     <button class="shape-btn" data-shape="triangle" onclick="setShape('triangle')">২) ত্রিভুজ</button>
@@ -276,31 +288,28 @@
     <button class="shape-btn" data-shape="polygon" onclick="setShape('polygon')">৫) অন্যান্য</button>
 </div>
 
-<!-- মূল ভিউপোর্ট -->
 <div class="viewport">
     <video id="cameraFeed" autoplay playsinline muted></video>
     <canvas id="overlayCanvas"></canvas>
 
-    <!-- ওপরের ভাসমান লাইভ দূরত্ব ও কোণ ব্যাজ -->
     <div class="live-dist-banner" id="liveDistBanner">
         <span id="liveBannerLabel">📍 দূরত্ব:</span>
         <span class="val" id="liveBannerVal">0.0 সেমি.</span>
         <span class="ang" id="liveBannerAngle" style="display:none;">| কোণ: 90°</span>
     </div>
 
-    <!-- বৃত্ত ও ফাঁকা মাঠ ম্যাপ ছোট-বড় করার বাটন -->
+    <div class="sensor-pill" id="sensorStatusPill">🧭 কম্পাস যাচাই হচ্ছে...</div>
+
     <div class="circle-zoom-bar" id="zoomControls">
         <button class="z-btn" onclick="adjustScale(1.25)" title="বড় করুন">➕</button>
         <button class="z-btn" onclick="adjustScale(0.8)" title="ছোট করুন">➖</button>
     </div>
 
-    <!-- নিচের বামদিকে থাকা লাল ডট -->
     <div class="bottom-red-dot" id="bottomRedDot" onclick="tapRedDot()">
         <div class="inner-dot"></div>
     </div>
     <div class="tap-hint-pill" id="tapHintPill">বামদিকে ১ নম্বর পয়েন্ট দিতে লাল ডটে টাচ করুন</div>
 
-    <!-- ডানদিকের কন্ট্রোল বাটন -->
     <div class="floating-actions">
         <button class="f-btn done-btn" id="btnFinishPoly" style="display:none;" onclick="finishDrawing()">✅ দাগ শেষ করুন</button>
         <button class="f-btn" onclick="undoPoint()">↩️ পেছনে</button>
@@ -308,7 +317,6 @@
     </div>
 </div>
 
-<!-- নিচের পরিমাপ ও নিয়মাবলী প্যানেল -->
 <div class="bottom-sheet">
     <div class="sheet-header">
         <span class="sheet-title" id="sheetTitle">১) সোজা দাগ পরিমাপ</span>
@@ -319,11 +327,10 @@
 
     <div class="guide-footer" id="methodGuideText">
         <h4>📏 সোজা দাগ মাপার নিয়ম:</h4>
-        স্ক্রিনের বামদিকে নিচে থাকা <b>লাল ডটে</b> টাচ করলে ১ নম্বর পয়েন্ট বসবে। সামনের দিকে এগোলে উপরের দিকে <b>ডট-ডট লাইন</b> এগোবে ও পাশে দূরত্ব দেখাবে। ২ নম্বর ডট দিলে দাগ কমপ্লিট হবে।
+        <b>গুরুত্বপূর্ণ:</b> ফোনের কম্পাস ও GPS নিখুঁতভাবে কাজ করার জন্য ফাইলটি <b>HTTPS ওয়েবসাইটে</b> ওপেন করুন। লোকাল ফাইলে চালালে স্ক্রিনের ওপর আঙুল ডানে-বামে টেনেও কোণের ডিগ্রি ঘোরানো যাবে।
     </div>
 </div>
 
-<!-- দলগত মাপ (Multi-Phone Live Room Modal) -->
 <div class="modal-backdrop" id="teamModal">
     <div class="modal-card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -361,21 +368,19 @@
 </div>
 
 <script>
-    let mode = 'camera'; // 'camera', 'fieldGrid'
-    let shape = 'line';  // 'line', 'triangle', 'quad', 'circle', 'polygon'
-    let points = [];     // {lat, lng, screenX, screenY, heading}
+    let mode = 'camera';
+    let shape = 'line';
+    let points = [];
     let isDrawingDone = false;
     let currentGPS = null;
     let gpsAccuracy = 999;
 
-    // আল্ট্রা-সেন্সিটিভ কম্পাস ও জাইরোস্কোপ ভেরিয়েবল
     let deviceHeading = 0;
     let smoothHeading = 0;
-    let hasCompass = false;
+    let hasActiveSensor = false;
     let lastGyroTime = 0;
-    let currentTurnDeg = 90; // মোবাইল সামান্য ঘোরালেও রিয়েল-টাইম কোণ পরিবর্তন হবে
+    let currentTurnDeg = 90;
 
-    // মাল্টি-ফোন (দলগত মাপ) ভেরিয়েবল
     let mqttClient = null;
     let roomCode = Math.floor(1000 + Math.random() * 9000).toString();
     let myRole = 1;
@@ -393,23 +398,23 @@
     const shapeInfo = {
         line: {
             title: '১) সোজা দাগ পরিমাপ',
-            guide: '<h4>📏 সোজা দাগ মাপার নিয়ম:</h4><b>এককভাবে:</b> নিচে বামদিকে লাল ডটে টাচ করে হেঁটে গিয়ে ২য় ডট দিন।<br><b>দলগতভাবে (২ জন):</b> ওপরে <b>👥 দলগত মাপ</b> বাটনে কোড দিয়ে ২ জন যুক্ত হলে একজন ১ম ডট ও অন্যজন ২য় ডট দিতে পারবেন এবং হাঁটার সাথে সাথে দুজনের স্ক্রিনেই দূরত্ব দেখাবে।'
+            guide: '<h4>📏 সোজা দাগ মাপার নিয়ম:</h4>নিচে বামদিকে লাল ডটে টাচ করে হেঁটে গিয়ে ২য় ডট দিন। <b>নোট:</b> ফাইলটি সরাসরি ফোন মেমোরি (content://) থেকে না খুলে HTTPS ওয়েবসাইটে ওপেন করলে কম্পাস ও GPS চালু হবে।'
         },
         triangle: {
             title: '২) ত্রিভুজ পরিমাপ (কম্পাস কোণসহ)',
-            guide: '<h4>📐 ত্রিভুজ মাপার নিয়ম:</h4><b>এককভাবে:</b> ১ম ও ২য় ডট দেওয়ার পর মোবাইল সামান্য ঘোরালেই কোণের ডিগ্রি পরিবর্তিত হবে এবং হলুদ ডট-ডট লাইন ঘুরবে।<br><b>দলগতভাবে (৩ জন):</b> ৩ জন ৩টি কোণায় দাঁড়িয়ে ডট দিলে ৩টি বাহু ও ৩টি কোণের সঠিক ডিগ্রি দেখাবে।'
+            guide: '<h4>📐 ত্রিভুজ মাপার নিয়ম:</h4>১ম ও ২য় ডট দেওয়ার পর মোবাইল ঘোরালে কম্পাস সেন্সর অনুযায়ী কোণের ডিগ্রি পরিবর্তিত হবে। (লোকাল ফাইলে চালালে স্ক্রিনে আঙুল ডানে-বামে টেনেও কোণ ঘোরানো যাবে)।'
         },
         quad: {
             title: '৩) চতুর্ভুজ পরিমাপ (কম্পাস ও ৪ বাহু)',
-            guide: '<h4>🏟️ চতুর্ভুজ মাপার নিয়ম:</h4><b>এককভাবে:</b> ২য় ডটের পর ঘুরলে ১ম বাহু নিচে যাবে ও ২য় বাহু বামদিকে উঠবে। মোবাইল সামান্য ঘোরালেই কোণের ডিগ্রি (যেমন ৯০°) পরিবর্তিত হবে।<br><b>দলগতভাবে (৪ জন):</b> ৪ জন ৪ কোণায় দাঁড়িয়ে ডট দিলে পূর্ণ চতুর্ভুজ ও ৪টি কোণ দেখাবে।'
+            guide: '<h4>🏟️ চতুর্ভুজ মাপার নিয়ম:</h4>২য় ডটের পর ঘুরলে ১ম বাহু নিচে যাবে ও ২য় বাহু বামদিকে উঠবে। মোবাইল ঘোরালে বা স্ক্রিনে আঙুল টানলে কোণের ডিগ্রি (যেমন ৯০°) পরিবর্তিত হবে।'
         },
         circle: {
             title: '৪) গোল / বৃত্ত পরিমাপ',
-            guide: '<h4>⭕ গোল (বৃত্ত) মাপার নিয়ম:</h4>কেন্দ্রে ১ নম্বর ও ব্যাসার্ধের দূরত্বে ২ নম্বর ডট দিলেই বৃত্ত তৈরি হবে। মাঠে চুন দিয়ে বৃত্ত আঁকার পর <b>➕ / ➖ বাটন</b> বা দুই আঙুল দিয়ে স্ক্রিনের বৃত্তটি মাঠের গোল দাগের ওপর বসিয়ে সমান হয়েছে কি না যাচাই করুন।'
+            guide: '<h4>⭕ গোল (বৃত্ত) মাপার নিয়ম:</h4>কেন্দ্রে ১ নম্বর ও ব্যাসার্ধের দূরত্বে ২ নম্বর ডট দিলেই বৃত্ত তৈরি হবে। <b>➕ / ➖ বাটন</b> দিয়ে বৃত্তটি ছোট-বড় করে মাঠের দাগের সাথে মিলিয়ে নিন।'
         },
         polygon: {
             title: '৫) অন্যান্য আকৃতি পরিমাপ',
-            guide: '<h4>⬠ অন্যান্য আকৃতি মাপার নিয়ম:</h4>প্রতিটি মোড়ে গিয়ে ডট দিন ও ঘুরে দাঁড়িয়ে কোণ ও দূরত্ব দেখুন। সব পয়েন্ট দেওয়া শেষ হলে <b>"✅ দাগ শেষ করুন"</b> বাটনে চাপুন।'
+            guide: '<h4>⬠ অন্যান্য আকৃতি মাপার নিয়ম:</h4>প্রতিটি মোড়ে গিয়ে ডট দিন। সব পয়েন্ট দেওয়া শেষ হলে <b>"✅ দাগ শেষ করুন"</b> বাটনে চাপুন।'
         }
     };
 
@@ -427,7 +432,6 @@
         return `${meters.toFixed(1)} মি.`;
     }
 
-    // ১. ক্যামেরা চালু
     async function startCamera() {
         try {
             if (stream) stream.getTracks().forEach(t => t.stop());
@@ -439,7 +443,6 @@
         } catch (e) {}
     }
 
-    // ২. GPS ট্র্যাকিং
     function initGPS() {
         if (!navigator.geolocation) return;
         navigator.geolocation.watchPosition(
@@ -470,9 +473,14 @@
         );
     }
 
-    // ৩. আল্ট্রা-সেন্সিটিভ কম্পাস ও জাইরোস্কোপ সেন্সর
-    // মোবাইল সামান্য ঘোরালেও (০.৫ ডিগ্রিও) কোণের মান তাৎক্ষণিক পরিবর্তিত হবে
     function initSensors() {
+        const sensorPill = document.getElementById('sensorStatusPill');
+
+        if (window.location.protocol === 'content:' || window.location.protocol === 'file:') {
+            sensorPill.innerText = '🖐️ লোকাল ফাইল: আঙুলে টেনে কোণ ঘোরান';
+            sensorPill.style.color = '#fde047';
+        }
+
         const requestSensorPerm = () => {
             if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
                 DeviceOrientationEvent.requestPermission().catch(() => {});
@@ -484,26 +492,49 @@
         document.body.addEventListener('touchstart', requestSensorPerm, { once: true });
         document.body.addEventListener('click', requestSensorPerm, { once: true });
 
+        if ('AbsoluteOrientationSensor' in window) {
+            try {
+                const sensor = new AbsoluteOrientationSensor({ frequency: 30 });
+                sensor.addEventListener('reading', () => {
+                    const q = sensor.quaternion;
+                    const yaw = Math.atan2(2 * (q[0] * q[1] + q[3] * q[2]), q[3] * q[3] + q[0] * q[0] - q[1] * q[1] - q[2] * q[2]);
+                    let deg = (-yaw * 180 / Math.PI + 360) % 360;
+                    if (!isNaN(deg)) {
+                        markSensorActive();
+                        applyNewHeading(deg);
+                    }
+                });
+                sensor.start();
+            } catch (e) {}
+        }
+
         window.addEventListener('deviceorientationabsolute', onOrientationData, true);
         window.addEventListener('deviceorientation', onOrientationData, true);
 
-        // জাইরোস্কোপ দিয়ে সূক্ষ্মতম ঘূর্ণন সাপোর্ট
         window.addEventListener('devicemotion', (e) => {
             const rot = e.rotationRate;
             if (!rot) return;
             const now = performance.now();
-            // পোর্ট্রেট মোডে ফোন ডানে-বামে ঘোরালে alpha বা beta অক্ষ কাজ করে
             const yawRate = (rot.alpha !== null && Math.abs(rot.alpha) >= Math.abs(rot.beta || 0)) ? rot.alpha : (rot.beta || 0);
-            if (lastGyroTime > 0 && !hasCompass) {
+            if (lastGyroTime > 0 && Math.abs(yawRate) > 0.2) {
+                markSensorActive();
                 const dt = (now - lastGyroTime) / 1000;
-                if (Math.abs(yawRate) > 0.05) {
-                    deviceHeading = (deviceHeading - yawRate * dt + 360) % 360;
-                    smoothHeading = deviceHeading;
-                    recalculateLiveTurnAngle();
-                }
+                deviceHeading = (deviceHeading - yawRate * dt + 360) % 360;
+                smoothHeading = deviceHeading;
+                recalculateLiveTurnAngle();
             }
             lastGyroTime = now;
         });
+    }
+
+    function markSensorActive() {
+        if (!hasActiveSensor) {
+            hasActiveSensor = true;
+            const pill = document.getElementById('sensorStatusPill');
+            pill.innerText = '🧭 কম্পাস সেন্সর সক্রিয়';
+            pill.style.color = '#6ee7b7';
+            pill.style.borderColor = '#10b981';
+        }
     }
 
     function onOrientationData(e) {
@@ -514,23 +545,24 @@
             h = (360 - e.alpha) % 360;
         }
         if (h !== null && !isNaN(h)) {
-            hasCompass = true;
-            deviceHeading = h;
-            // উচ্চ রেসপন্সিভ ফিল্টার (0.75) যাতে সামান্য ঘোরালেও সাথে সাথে ডিগ্রি বদলায়
-            let diff = ((deviceHeading - smoothHeading + 540) % 360) - 180;
-            smoothHeading = (smoothHeading + diff * 0.75 + 360) % 360;
-            recalculateLiveTurnAngle();
+            markSensorActive();
+            applyNewHeading(h);
         }
+    }
+
+    function applyNewHeading(h) {
+        deviceHeading = h;
+        let diff = ((deviceHeading - smoothHeading + 540) % 360) - 180;
+        smoothHeading = (smoothHeading + diff * 0.8 + 360) % 360;
+        recalculateLiveTurnAngle();
     }
 
     function recalculateLiveTurnAngle() {
         if (points.length >= 2 && !isDrawingDone && (shape === 'triangle' || shape === 'quad' || shape === 'polygon')) {
             const prevHeading = points[points.length - 1].heading;
-            // signed delta: বাম বা ডান যেদিকেই সামান্য ঘোরানো হোক না কেন, কোণ পরিবর্তিত হবে
             let signedTurn = ((smoothHeading - prevHeading + 540) % 360) - 180;
             let absTurn = Math.abs(signedTurn);
             
-            // অন্তঃস্থ কোণ (180 - ঘোরার পরিমাণ), ১° থেকে ১৭৯° পর্যন্ত সূক্ষ্মভাবে দেখাবে
             let newAngle = Math.round(180 - absTurn);
             newAngle = Math.max(1, Math.min(179, newAngle));
 
@@ -542,7 +574,6 @@
         }
     }
 
-    // ৪. দলগত মাপ (Multi-Phone MQTT Sync)
     function initTeamNetwork() {
         if (mqttClient) return;
         mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt');
@@ -624,7 +655,7 @@
             publishTeamState();
         }
         updateTeamListUI();
-        alert(`রুম ${roomCode}-এ যুক্ত হয়েছেন! এখন মাঠে গিয়ে নিজের পয়েন্টে লাল ডটে টাচ করুন।`);
+        alert(`রুম ${roomCode}-এ যুক্ত হয়েছেন!`);
     }
 
     function updateTeamListUI() {
@@ -698,7 +729,6 @@
         return isNaN(deg) ? 0 : deg;
     }
 
-    // ওপরের ভাসমান ব্যাজ আপডেট
     function updateLiveBanner() {
         const banner = document.getElementById('liveDistBanner');
         const labelEl = document.getElementById('liveBannerLabel');
@@ -732,7 +762,7 @@
 
             if (points.length >= 2 && (shape === 'triangle' || shape === 'quad' || shape === 'polygon')) {
                 angEl.style.display = 'inline';
-                angEl.innerText = `| কম্পাস কোণ: ${currentTurnDeg}°`;
+                angEl.innerText = `| কোণ: ${currentTurnDeg}°`;
             }
         } else if (points.length >= 2) {
             if (shape === 'circle') {
@@ -754,7 +784,6 @@
         }
     }
 
-    // ৫. লাল ডটে টাচ করলে পয়েন্ট যুক্ত হবে
     function tapRedDot() {
         const lat = currentGPS ? currentGPS.lat : 23.8103;
         const lng = currentGPS ? currentGPS.lng : 90.4125;
@@ -773,17 +802,14 @@
         const h = overlay.height;
         const count = points.length;
 
-        // ১ম ডট: স্ক্রিনের বামদিকে নিচে
         if (count === 0) {
             points.push({ lat, lng, screenX: w * 0.24, screenY: h * 0.78, heading: smoothHeading });
         }
-        // ২য় ডট: ১ম বাহু স্ক্রিনের বামদিকে কমপ্লিট হবে এবং বর্তমান কম্পাস দিক সংরক্ষণ হবে
         else if (count === 1) {
             points.push({ lat, lng, screenX: w * 0.24, screenY: h * 0.28, heading: smoothHeading });
-            currentTurnDeg = 180; // ঠিক এই মুহূর্তে না ঘোরা পর্যন্ত ১৮০° (সোজা), সামান্য ঘোরালেই কমতে থাকবে
-            recalculateLiveTurnAngle();
+            currentTurnDeg = (shape === 'quad') ? 90 : 60;
+            if (hasActiveSensor) recalculateLiveTurnAngle();
         }
-        // ৩য় ডট: ঘুরে দাঁড়ালে ১ম বাহু নিচে বাম থেকে ডানে যাবে, ২য় বাহু বামদিকে উঠবে
         else if (count === 2) {
             const baseLeftX = w * 0.24;
             const baseBottomY = h * 0.76;
@@ -800,11 +826,9 @@
             const p3y = baseBottomY - Math.sin(rad) * sideLen;
 
             points.push({ lat, lng, screenX: p3x, screenY: p3y, heading: smoothHeading });
-            currentTurnDeg = 180;
-            recalculateLiveTurnAngle();
+            currentTurnDeg = 90;
+            if (hasActiveSensor) recalculateLiveTurnAngle();
         }
-        // ৪র্থ ডট (চতুর্ভুজের ৪র্থ বাহু):
-        // ১ম বাহু স্ক্রিনের ডানদিকে চলে যাবে, ২য় বাহু নিচে থাকবে, ৩য় বাহু বামদিকে শুরু হবে
         else if (count === 3) {
             const leftX = w * 0.24;
             const rightX = Math.min(w * 0.78, leftX + 195);
@@ -834,7 +858,6 @@
                 screenY: Math.max(45, Math.min(h - 35, last.screenY - Math.sin(rad) * 85)),
                 heading: smoothHeading
             });
-            currentTurnDeg = 180;
         }
 
         if (shape !== 'polygon' && points.length >= maxPts[shape]) {
@@ -905,9 +928,10 @@
         if (mode === 'camera') startCamera();
     }
 
-    // বিন্দু ড্র্যাগ ও দুই আঙুলে জুম
     let dragIdx = -1;
     let initialPinchDist = 0;
+    let isRotatingAngleByTouch = false;
+    let lastTouchX = 0;
 
     function getTouchPos(e) {
         const rect = overlay.getBoundingClientRect();
@@ -927,6 +951,14 @@
         }
         if (points.length === 0) return;
         const pos = getTouchPos(e);
+
+        if (!isDrawingDone && points.length >= 2 && (shape === 'triangle' || shape === 'quad' || shape === 'polygon')) {
+            isRotatingAngleByTouch = true;
+            lastTouchX = pos.x;
+            if (e.cancelable) e.preventDefault();
+            return;
+        }
+
         let closest = -1;
         let minDist = 45;
         for (let i = 0; i < points.length; i++) {
@@ -953,6 +985,18 @@
             initialPinchDist = newDist;
             return;
         }
+
+        if (isRotatingAngleByTouch) {
+            if (e.cancelable) e.preventDefault();
+            const pos = getTouchPos(e);
+            const dx = pos.x - lastTouchX;
+            lastTouchX = pos.x;
+            currentTurnDeg = Math.max(5, Math.min(175, Math.round(currentTurnDeg - dx * 0.6)));
+            updateLiveBanner();
+            updateCards();
+            return;
+        }
+
         if (dragIdx === -1) return;
         if (e.cancelable) e.preventDefault();
         const pos = getTouchPos(e);
@@ -964,6 +1008,7 @@
     function onDragEnd() {
         dragIdx = -1;
         initialPinchDist = 0;
+        isRotatingAngleByTouch = false;
     }
 
     overlay.addEventListener('touchstart', onDragStart, { passive: false });
@@ -977,7 +1022,7 @@
         shape = s;
         points = [];
         isDrawingDone = false;
-        currentTurnDeg = 180;
+        currentTurnDeg = (s === 'quad') ? 90 : 60;
         document.querySelectorAll('.shape-btn').forEach(b => b.classList.toggle('active', b.dataset.shape === s));
         document.getElementById('sheetTitle').innerText = shapeInfo[s].title;
         document.getElementById('methodGuideText').innerHTML = shapeInfo[s].guide;
@@ -1025,7 +1070,6 @@
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    // নিচের পরিমাপ কার্ড আপডেট
     function updateCards() {
         const box = document.getElementById('cardsContainer');
         document.getElementById('pointCountBadge').innerText = `পয়েন্ট: ${points.length} / ${maxPts[shape]}`;
@@ -1053,7 +1097,7 @@
             if (points.length < 3) {
                 const d1 = (points.length === 2) ? haversine(points[0], points[1]) : (points.length === 1 && currentGPS ? haversine(points[0], currentGPS) : 0);
                 addCard(points.length === 1 ? 'লাইভ দূরত্ব (১ম বাহু)' : '১ম বাহুর দৈর্ঘ্য', formatDist(d1));
-                addCard('কম্পাস কোণ (ডিগ্রি)', points.length === 2 ? `${currentTurnDeg}° (সামান্য ঘোরালেই বদলাবে)` : '২য় পয়েন্ট দিন');
+                addCard('বর্তমান কোণ (ডিগ্রি)', points.length === 2 ? `${currentTurnDeg}°` : '২য় পয়েন্ট দিন');
             } else {
                 const a = haversine(points[1], points[2]);
                 const b = haversine(points[0], points[2]);
@@ -1076,7 +1120,7 @@
             if (points.length < 4) {
                 const liveSeg = (points.length >= 1 && currentGPS) ? haversine(points[points.length - 1], currentGPS) : 0;
                 addCard('বর্তমান বাহুর দূরত্ব', formatDist(liveSeg));
-                addCard('বর্তমান কম্পাস কোণ', points.length >= 2 ? `${currentTurnDeg}°` : `${points.length} / ৪টি পয়েন্ট`);
+                addCard('বর্তমান কোণ (ডিগ্রি)', points.length >= 2 ? `${currentTurnDeg}°` : `${points.length} / ৪টি পয়েন্ট`);
             } else {
                 const s1 = haversine(points[0], points[1]);
                 const s2 = haversine(points[1], points[2]);
@@ -1160,7 +1204,6 @@
         drawSideBadge(`ফাঁকা মাঠ স্কেল: ১ ঘর = ${meterStep} মিটার`, overlay.width / 2, overlay.height - 16, 'rgba(30, 58, 138, 0.9)', '#93c5fd');
     }
 
-    // মূল ক্যানভাস রেন্ডারিং লুপ
     function renderLoop() {
         const vp = document.querySelector('.viewport');
         if (overlay.width !== vp.clientWidth || overlay.height !== vp.clientHeight) {
@@ -1175,14 +1218,11 @@
             const w = overlay.width;
             const h = overlay.height;
 
-            // একক মোডে মোবাইল ঘোরানোর জ্যামিতিক প্রিভিউ
             if (!isTeamActive && !isDrawingDone) {
                 const lastPt = points[points.length - 1];
                 const liveMeters = currentGPS ? haversine(lastPt, currentGPS) : 0;
-                const progressPx = Math.min(h * 0.46, Math.max(55, liveMeters * (mode === 'fieldGrid' ? fieldScalePxPerMeter : 4.2)));
+                const progressPx = Math.min(h * 0.46, Math.max(65, liveMeters * (mode === 'fieldGrid' ? fieldScalePxPerMeter : 4.2)));
 
-                // ১) ২য় পয়েন্ট দেওয়ার পর (ত্রিভুজ বা চতুর্ভুজের ২য় বাহু):
-                // ১ম বাহু নিচে বাম থেকে ডানে থাকবে, এবং ২য় হলুদ ডট-ডট বাহু বামদিকে কোণ অনুযায়ী উঠবে
                 if (points.length === 2 && (shape === 'triangle' || shape === 'quad' || shape === 'polygon')) {
                     const pivotX = w * 0.24;
                     const pivotY = h * 0.76;
@@ -1208,7 +1248,6 @@
                     drawSideBadge(formatShortDist(liveMeters), (pivotX + tipX) / 2 - 12, (pivotY + tipY) / 2 - 12);
                     ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(tipX, tipY, 7, 0, Math.PI * 2); ctx.fill();
                 }
-                // ২) চতুর্ভুজের ৩য় পয়েন্ট দেওয়ার পর (৪র্থ বাহু তৈরির সময়):
                 else if (points.length === 3 && (shape === 'quad' || shape === 'polygon')) {
                     const leftX = w * 0.24;
                     const rightX = Math.min(w * 0.78, leftX + 190);
@@ -1241,7 +1280,6 @@
                     drawSideBadge(formatShortDist(liveMeters), (leftX + tipX) / 2 - 10, (bottomY + tipY) / 2 - 12);
                     ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(tipX, tipY, 7, 0, Math.PI * 2); ctx.fill();
                 }
-                // ৩) ১ম বাহু তৈরির সময়: স্ক্রিনের বামদিকে নিচ থেকে উপরে ডট-ডট লাইন এগোবে
                 else {
                     const tipX = lastPt.screenX;
                     const tipY = Math.max(50, lastPt.screenY - progressPx);
@@ -1255,7 +1293,6 @@
                 }
             }
 
-            // বৃত্ত (Circle) আঁকা
             if (shape === 'circle' && points.length === 2) {
                 const rPx = Math.hypot(points[1].screenX - points[0].screenX, points[1].screenY - points[0].screenY);
                 ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4;
@@ -1269,7 +1306,6 @@
 
                 drawSideBadge(`ব্যাসার্ধ: ${formatShortDist(haversine(points[0], points[1]))}`, (points[0].screenX + points[1].screenX) / 2, (points[0].screenY + points[1].screenY) / 2);
             } 
-            // কমপ্লিট হওয়া সাদা দাগ বা দলগত মাপের দাগ
             else if (points.length >= 2 && (isDrawingDone || shape === 'line' || isTeamActive)) {
                 ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
                 ctx.fillStyle = 'rgba(59, 130, 246, 0.18)';
@@ -1289,7 +1325,6 @@
                     drawSideBadge(formatShortDist(d), (pA.screenX + pB.screenX) / 2, (pA.screenY + pB.screenY) / 2);
                 }
 
-                // ত্রিভুজ ও চতুর্ভুজের কোণসমূহ দেখানো
                 if (points.length >= 3) {
                     for (let i = 0; i < points.length; i++) {
                         const prev = points[(i - 1 + points.length) % points.length];
@@ -1301,7 +1336,6 @@
                 }
             }
 
-            // খুঁটি (১, ২, ৩, ৪ নম্বর গোল চিহ্ন) আঁকা
             if (isDrawingDone || points.length <= 1 || shape === 'circle' || isTeamActive) {
                 points.forEach((p, i) => {
                     const isDragging = (i === dragIdx);
@@ -1318,7 +1352,6 @@
         requestAnimationFrame(renderLoop);
     }
 
-    // অ্যাপ শুরু
     initGPS();
     initSensors();
     startCamera();
