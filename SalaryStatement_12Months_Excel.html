@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Salary Statement Generator (12 Months)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: Arial, "Noto Sans Bengali", sans-serif;
+    padding: 15px 20px;
+    margin: 0;
+    background-color: #f4f6f9;
+    color: #111;
+  }
+
+  /* Logo centered at the very top */
+  .top-header {
+    text-align: center;
+    margin-bottom: 12px;
+  }
+
+  .logo-box {
+    text-align: center;
+    margin-bottom: 4px;
+  }
+
+  .logo {
+    height: 77px;
+    width: auto;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+  }
+
+  .site-heading {
+    text-align: center;
+    margin: 4px 0 0 0;
+  }
+
+  /* Control Panel (hidden in print) */
+  .control-panel {
+    background: #ffffff;
+    border: 1px solid #d0d7de;
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 18px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  }
+
+  .panel-title {
+    margin: 0 0 12px 0;
+    font-size: 18px;
+    color: #0b5394;
+    border-bottom: 2px solid #e6ecf2;
+    padding-bottom: 8px;
+  }
+
+  /* Single multi-file upload box */
+  .upload-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    background: #f8fbff;
+    border: 1px dashed #6c8ebf;
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+
+  .upload-bar label {
+    font-weight: bold;
+    color: #1f4e78;
+    font-size: 14px;
+  }
+
+  .upload-bar input[type="file"] {
+    font-size: 13px;
+    border: none;
+    text-align: left;
+  }
+
+  /* Uploaded months summary badges */
+  .month-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .month-badge {
+    background: #e6f4ea;
+    border: 1px solid #81c995;
+    color: #137333;
+    padding: 5px 10px;
+    border-radius: 16px;
+    font-size: 12px;
+    font-weight: bold;
+  }
+
+  .month-badge.empty {
+    background: #f1f3f4;
+    border-color: #dadce0;
+    color: #5f6368;
+    font-weight: normal;
+  }
+
+  /* Toolbar / Buttons */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #e6ecf2;
+  }
+
+  button {
+    padding: 8px 16px;
+    font-size: 14px;
+    font-weight: bold;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+  }
+
+  button:hover:not(:disabled) {
+    opacity: 0.92;
+  }
+
+  button:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn-prev {
+    background-color: #1a73e8;
+    color: #fff;
+  }
+
+  .btn-next {
+    background-color: #137333;
+    color: #fff;
+  }
+
+  .btn-print-p {
+    background-color: #f57c00;
+    color: #fff;
+  }
+
+  .btn-print-l {
+    background-color: #6a1b9a;
+    color: #fff;
+  }
+
+  .btn-clear {
+    background-color: #c62828;
+    color: #fff;
+  }
+
+  .emp-search-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .emp-search-box select {
+    padding: 6px 10px;
+    font-size: 13px;
+    border: 1px solid #b0bec5;
+    border-radius: 5px;
+    max-width: 280px;
+  }
+
+  .counter-badge {
+    background: #e8f0fe;
+    color: #1967d2;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: bold;
+  }
+
+  /* Instructions Box */
+  .instructions-box {
+    background: #fffdf5;
+    border: 1px solid #f0d78c;
+    border-left: 5px solid #e6a800;
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin-top: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .instructions-box h4 {
+    margin: 0 0 6px 0;
+    color: #7c5800;
+    font-size: 14px;
+  }
+
+  .instructions-box ol {
+    margin: 0;
+    padding-left: 20px;
+  }
+
+  /* Printable Statement Sheet */
+  .statement-sheet {
+    background: #ffffff;
+    border: 1px solid #d0d7de;
+    padding: 18px 20px;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  }
+
+  #title {
+    text-align: center;
+    margin: 4px 0 12px 0;
+    font-size: 19px;
+  }
+
+  /* Tables matching uploaded SalaryStatement.html */
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  th, td {
+    border: 1px solid #000;
+    padding: 5px;
+    text-align: center;
+    font-size: 13px;
+  }
+
+  .info-table {
+    margin-bottom: 12px;
+    width: 100%;
+  }
+
+  .info-table td {
+    text-align: left;
+    padding: 4px 8px;
+  }
+
+  .info-table td:first-child {
+    width: 175px;
+    font-weight: bold;
+    background-color: #f8f9fa;
+    white-space: nowrap;
+  }
+
+  .info-table input {
+    width: 100%;
+    border: none;
+    text-align: left;
+    font-size: 13px;
+    background: transparent;
+    outline: none;
+  }
+
+  /* Gross Pay column color */
+  #salaryTable th:nth-child(8),
+  #salaryTable td:nth-child(8) {
+    background-color: #fcf0d2;
+  }
+
+  /* Net Pay column color */
+  #salaryTable th:nth-child(13),
+  #salaryTable td:nth-child(13) {
+    background-color: #fbd9ff;
+  }
+
+  #salaryTable input {
+    width: 100%;
+    border: none;
+    text-align: center;
+    font-size: 13px;
+    background: transparent;
+    outline: none;
+  }
+
+  #salaryTable td:first-child input {
+    text-align: left;
+    font-weight: bold;
+  }
+
+  .print-footer {
+    display: none;
+    text-align: center;
+    font-size: 12px;
+    font-weight: bold;
+    color: #000;
+    margin-top: 10px;
+  }
+
+  @media print {
+    html, body {
+      background: #fff !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      width: 100%;
+      height: auto;
+    }
+
+    .no-print,
+    .top-header,
+    .logo-box,
+    .site-heading,
+    .control-panel,
+    .instructions-box,
+    button {
+      display: none !important;
+    }
+
+    .statement-sheet {
+      border: none !important;
+      box-shadow: none !important;
+      padding: 4px 6px !important;
+      margin: 0 !important;
+      border-radius: 0 !important;
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
+
+    #title {
+      margin: 2px 0 8px 0 !important;
+      font-size: 16px !important;
+    }
+
+    .info-table {
+      margin-bottom: 8px !important;
+    }
+
+    .info-table td {
+      padding: 2px 6px !important;
+      font-size: 12px !important;
+    }
+
+    .info-table input {
+      font-size: 12px !important;
+    }
+
+    #salaryTable {
+      table-layout: auto;
+      width: 100%;
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
+
+    #salaryTable th,
+    #salaryTable td {
+      padding: 3px 4px !important;
+      font-size: 11px !important;
+      line-height: 1.2 !important;
+    }
+
+    #salaryTable th:first-child,
+    #salaryTable td:first-child {
+      width: 115px !important;
+      min-width: 115px !important;
+      white-space: nowrap;
+    }
+
+    #salaryTable input {
+      font-size: 11px !important;
+      padding: 0 !important;
+    }
+
+    #salaryTable td:first-child input {
+      text-align: left;
+      font-size: 11px !important;
+    }
+
+    .print-footer {
+      display: block !important;
+      position: fixed;
+      bottom: 3mm;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 11px;
+      font-weight: bold;
+    }
+
+    * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+  }
+</style>
+<style id="pageOrientationStyle"></style>
+</head>
+<body>
+
+<!-- Logo & Website at the very top (Hidden during Print) -->
+<div class="top-header no-print">
+  <div class="logo-box">
+    <img src="Image/logo.png" alt="AI Online Logo" class="logo">
+  </div>
+  <h3 class="site-heading"><a href='https://aionline.in.net' style='text-decoration: none;'>https://aionline.in.net</a></h3>
+</div>
+
+<!-- Control Panel (Hidden during Print) -->
+<div class="control-panel no-print">
+  <h2 class="panel-title">১২ মাসের এক্সেল ফাইল আপলোড ও স্যালারি স্টেটমেন্ট কন্ট্রোল প্যানেল</h2>
+
+  <div class="upload-bar">
+    <label for="multiFileInput">একাধিক Excel ফাইল একসাথে বেছে নিন (সর্বোচ্চ ১২টি):</label>
+    <input type="file" id="multiFileInput" multiple accept=".xls,.xlsx,.csv">
+  </div>
+
+  <!-- Summary of uploaded months and employee count per month -->
+  <div class="month-summary" id="monthSummary">
+    <span class="month-badge empty">এখনও কোনো ফাইল আপলোড করা হয়নি</span>
+  </div>
+
+  <div class="toolbar">
+    <button type="button" class="btn-prev" id="prevBtn" onclick="prevEmployee()" disabled>⬅ Previous</button>
+    <button type="button" class="btn-next" id="nextBtn" onclick="nextEmployee()" disabled>Next ➡</button>
+    <span class="counter-badge" id="empCounter">কর্মী: 0 / 0</span>
+
+    <div class="emp-search-box">
+      <label for="empSelect" style="font-size:13px; font-weight:bold;">সরাসরি নির্বাচন:</label>
+      <select id="empSelect" onchange="selectEmployee(this.value)">
+        <option value="">-- কোনো ডেটা লোড হয়নি --</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button type="button" class="btn-print-p" onclick="printStatement('portrait')">🖨 Print (Portrait)</button>
+    <button type="button" class="btn-print-l" onclick="printStatement('landscape')">🖨 Print (Landscape)</button>
+    <button type="button" class="btn-clear" onclick="clearAllData()">🗑 সব ডেটা মুছুন</button>
+  </div>
+
+  <!-- Instructions -->
+  <div class="instructions-box">
+    <h4>ব্যবহারের নির্দেশিকা (কিভাবে কাজ করে):</h4>
+    <ol>
+      <li>উপরের <strong>Choose Files</strong> বাটনে ক্লিক করে একসাথে সর্বোচ্চ ১২টি মাসিক Salary Data Excel (<code>.xls</code> / <code>.xlsx</code>) ফাইল আপলোড করুন।</li>
+      <li>ফাইল আপলোড হলে উপরের সবুজ ব্যাজে <strong>কোন মাসে কতজন কর্মী</strong> আছে তা দেখা যাবে এবং শুধুমাত্র সেই মাসগুলোর নাম ও বেতনের তথ্য স্যালারি স্টেটমেন্ট টেবিলে যুক্ত হবে।</li>
+      <li>একই নামের একাধিক কর্মী থাকলেও সমস্যা নেই—সফটওয়্যারটি <strong>Account No (ব্যাংক একাউন্ট নম্বর)</strong> দিয়ে ১২টি এক্সেল ফাইল থেকে প্রতিটি কর্মীর সঠিক তথ্য আলাদা করে নেয় (টেবিলে Account No রো দেখানো হয় না)।</li>
+      <li><strong>Previous</strong> বোতামে ক্লিক করলে আগের কর্মীর তথ্য এবং <strong>Next</strong> বোতামে ক্লিক করলে পরের কর্মীর তথ্য দেখাবে। ড্রপডাউন থেকেও সরাসরি যেকোনো কর্মী নির্বাচন করতে পারবেন।</li>
+      <li>প্রয়োজনে Bonus বা Arrear ঘরে সংখ্যা বসালে মোট Gross Pay ও Net Pay স্বয়ংক্রিয়ভাবে হিসাব হয়ে যাবে।</li>
+      <li>প্রিন্ট করার জন্য <strong>Print (Portrait)</strong> অথবা <strong>Print (Landscape)</strong> বাটনে ক্লিক করুন। পুরো স্টেটমেন্টটি <strong>এক পেজেই</strong> প্রিন্ট হবে, লোগো আসবে না এবং পেজের নিচে <strong>https://aionline.in.net</strong> লেখা থাকবে।</li>
+    </ol>
+  </div>
+</div>
+
+<!-- Printable Salary Statement -->
+<div class="statement-sheet">
+  <h2 id="title">Salary Statement</h2>
+
+  <table class="info-table">
+    <tr>
+      <td>Name of Employee :</td>
+      <td><input id="empName" readonly></td>
+    </tr>
+    <tr>
+      <td>Name of the Office :</td>
+      <td><input id="empOffice"></td>
+    </tr>
+    <tr>
+      <td>Designation :</td>
+      <td><input id="empDesig"></td>
+    </tr>
+    <tr>
+      <td>PAN :</td>
+      <td><input id="empPan"></td>
+    </tr>
+    <tr>
+      <td>Gender :</td>
+      <td><input id="empGender"></td>
+    </tr>
+    <tr>
+      <td>Mobile :</td>
+      <td><input id="empMobile"></td>
+    </tr>
+  </table>
+
+  <table id="salaryTable">
+    <thead>
+      <tr style="background-color: #d9fffc;">
+        <th style="width:120px;">Month</th>
+        <th>Basic</th>
+        <th>Addl Allow</th>
+        <th>DA</th>
+        <th>HRA</th>
+        <th>MA</th>
+        <th>Conv Allow</th>
+        <th>Gross Pay</th>
+        <th>GPF</th>
+        <th>GSLI</th>
+        <th>P.Tax</th>
+        <th>I.Tax</th>
+        <th>Net Pay</th>
+      </tr>
+    </thead>
+    <tbody id="salaryBody">
+      <tr><td colspan="13" style="padding:18px; color:#666;">এক্সেল ফাইল আপলোড করলে এখানে বেতনের তথ্য দেখা যাবে।</td></tr>
+    </tbody>
+    <tfoot>
+      <tr>
+        <td><strong>Bonus</strong></td>
+        <td colspan="6"></td>
+        <td><input id="bonusGross" oninput="bonusCalc()"></td>
+        <td colspan="4"></td>
+        <td id="bonusNet">0</td>
+      </tr>
+      <tr>
+        <td><strong>Arrear</strong></td>
+        <td colspan="6"></td>
+        <td><input id="arrearGross" oninput="bonusCalc()"></td>
+        <td colspan="4"></td>
+        <td id="arrearNet">0</td>
+      </tr>
+      <tr style="background-color: #fcffd9;">
+        <th>TOTAL</th>
+        <th id="t1">0</th>
+        <th id="t2">0</th>
+        <th id="t3">0</th>
+        <th id="t4">0</th>
+        <th id="t5">0</th>
+        <th id="t6">0</th>
+        <th id="t7">0</th>
+        <th id="t8">0</th>
+        <th id="t9">0</th>
+        <th id="t10">0</th>
+        <th id="t11">0</th>
+        <th id="t12">0</th>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="print-footer">https://aionline.in.net</div>
+</div>
+
+<script>
+const MAX_FILES = 12;
+let uploadedFilesData = []; // array of { monthLabel, sortKey, records, fileName }
+let employeesList = []; // unique employees keyed by accountNo
+let currentEmpIndex = 0;
+
+const monthOrderMap = {
+  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
+  july: 7, august: 8, september: 9, october: 10, november: 11, december: 12
+};
+
+// Multiple file input handler
+document.getElementById("multiFileInput").addEventListener("change", function(e) {
+  const files = Array.from(e.target.files).slice(0, MAX_FILES);
+  if (!files.length) return;
+
+  uploadedFilesData = [];
+  let loadedCount = 0;
+
+  files.forEach((file) => {
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      try {
+        const buffer = evt.target.result;
+        const decoder = new TextDecoder("utf-8");
+        const preview = decoder.decode(buffer.slice(0, 300)).trim();
+
+        let parsed = null;
+        if (preview.startsWith("<")) {
+          const fullText = decoder.decode(buffer);
+          parsed = parseHTMLTableSalary(fullText, file.name);
+        } else {
+          parsed = parseSheetJSWorkbook(buffer, file.name);
+        }
+
+        if (parsed && parsed.records.length > 0) {
+          // Avoid duplicate month if same month uploaded twice
+          const existingIdx = uploadedFilesData.findIndex(m => m.monthLabel === parsed.monthLabel);
+          if (existingIdx >= 0) {
+            uploadedFilesData[existingIdx] = parsed;
+          } else {
+            uploadedFilesData.push(parsed);
+          }
+        }
+      } catch (err) {
+        console.error("File read error:", file.name, err);
+      } finally {
+        loadedCount++;
+        if (loadedCount === files.length) {
+          renderMonthSummary();
+          rebuildEmployeeIndex();
+        }
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  });
+});
+
+function toNum(val) {
+  if (val === null || val === undefined) return 0;
+  const cleaned = String(val).replace(/,/g, "").trim();
+  const n = Number(cleaned);
+  return isNaN(n) ? 0 : n;
+}
+
+function isValidEmployeeRow(sl, name, accNo, rowTextUpper) {
+  // Skip total / grand total / header / footer rows
+  if (!name || name === "0") return false;
+  if (!/[A-Za-z]/.test(name)) return false;
+  if (rowTextUpper.includes("TOTAL") || rowTextUpper.includes("SUB INSPECTOR")) return false;
+  if (name.toUpperCase().includes("NAME OF THE TEACHER") || name.toUpperCase().includes("TOTAL")) return false;
+
+  // Serial number must be a positive integer
+  const slNum = parseInt(String(sl).trim(), 10);
+  if (isNaN(slNum) || slNum <= 0) return false;
+
+  // Bank account number must be valid (at least 8 characters, not a small salary figure like 22800)
+  if (!accNo || accNo === "0" || accNo.length < 8) return false;
+  if (!/\d{6,}/.test(accNo)) return false;
+
+  return true;
+}
+
+function extractMonthYearFromText(text, fallbackName) {
+  const re = /(January|February|March|April|May|June|July|August|September|October|November|December)\s*,?\s*(\d{4})/i;
+  const m = String(text || "").match(re);
+  if (m) {
+    const monthName = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+    const yearNum = parseInt(m[2], 10);
+    const mNum = monthOrderMap[monthName.toLowerCase()] || 0;
+    return {
+      monthLabel: `${monthName}, ${yearNum}`,
+      sortKey: yearNum * 100 + mNum
+    };
+  }
+  return {
+    monthLabel: fallbackName.replace(/\.(xls|xlsx|csv)$/i, ""),
+    sortKey: 999999
+  };
+}
+
+function parseHTMLTableSalary(htmlText, fileName) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(htmlText, "text/html");
+  const tables = doc.querySelectorAll("table");
+  if (!tables.length) return null;
+
+  const mainTable = tables[0];
+  const rows = Array.from(mainTable.querySelectorAll("tr"));
+  if (rows.length < 3) return null;
+
+  let headerBanner = "";
+  for (let i = 0; i < Math.min(3, rows.length); i++) {
+    headerBanner += " " + rows[i].innerText;
+  }
+  const { monthLabel, sortKey } = extractMonthYearFromText(headerBanner, fileName);
+
+  const records = [];
+  for (let r = 0; r < rows.length; r++) {
+    const cells = Array.from(rows[r].querySelectorAll("td"));
+    // Standard employee rows in the 29-column bill have exactly 29 <td> cells
+    if (cells.length < 29) continue;
+
+    const vals = cells.map(c => c.innerText.trim());
+    const rowTextUpper = rows[r].innerText.toUpperCase();
+    const sl = vals[0] || "";
+    const school = vals[1] || "";
+    const name = vals[2] || "";
+    const desig = vals[3] || "";
+    const accNo = (vals[5] || "").replace(/\s+/g, "");
+
+    if (!isValidEmployeeRow(sl, name, accNo, rowTextUpper)) continue;
+
+    records.push({
+      school: school,
+      name: name,
+      desig: desig,
+      accountNo: accNo,
+      basic: toNum(vals[11]),
+      addl: toNum(vals[12]),
+      da: toNum(vals[13]),
+      hra: toNum(vals[14]),
+      ma: toNum(vals[15]),
+      conv: toNum(vals[16]),
+      gross: toNum(vals[20]),
+      gpf: toNum(vals[21]),
+      gsli: toNum(vals[26]),
+      ptax: toNum(vals[24]),
+      itax: toNum(vals[25]),
+      net: toNum(vals[28])
+    });
+  }
+
+  return { monthLabel, sortKey, records, fileName };
+}
+
+function parseSheetJSWorkbook(arrayBuffer, fileName) {
+  const wb = XLSX.read(arrayBuffer, { type: "array" });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+  if (!rows || rows.length < 3) return null;
+
+  let banner = "";
+  for (let i = 0; i < Math.min(3, rows.length); i++) {
+    banner += " " + rows[i].join(" ");
+  }
+  const { monthLabel, sortKey } = extractMonthYearFromText(banner, fileName);
+
+  const records = [];
+  for (let r = 0; r < rows.length; r++) {
+    const vals = rows[r];
+    if (!vals || vals.length < 29) continue;
+
+    const rowTextUpper = vals.join(" ").toUpperCase();
+    const sl = String(vals[0] || "").trim();
+    const school = String(vals[1] || "").trim();
+    const name = String(vals[2] || "").trim();
+    const desig = String(vals[3] || "").trim();
+    const accNo = String(vals[5] || "").replace(/\s+/g, "");
+
+    if (!isValidEmployeeRow(sl, name, accNo, rowTextUpper)) continue;
+
+    records.push({
+      school: school,
+      name: name,
+      desig: desig,
+      accountNo: accNo,
+      basic: toNum(vals[11]),
+      addl: toNum(vals[12]),
+      da: toNum(vals[13]),
+      hra: toNum(vals[14]),
+      ma: toNum(vals[15]),
+      conv: toNum(vals[16]),
+      gross: toNum(vals[20]),
+      gpf: toNum(vals[21]),
+      gsli: toNum(vals[26]),
+      ptax: toNum(vals[24]),
+      itax: toNum(vals[25]),
+      net: toNum(vals[28])
+    });
+  }
+
+  return { monthLabel, sortKey, records, fileName };
+}
+
+function renderMonthSummary() {
+  const container = document.getElementById("monthSummary");
+  container.innerHTML = "";
+
+  const sorted = [...uploadedFilesData].sort((a, b) => a.sortKey - b.sortKey);
+  if (sorted.length === 0) {
+    container.innerHTML = '<span class="month-badge empty">এখনও কোনো ফাইল আপলোড করা হয়নি</span>';
+    return;
+  }
+
+  sorted.forEach(m => {
+    const span = document.createElement("span");
+    span.className = "month-badge";
+    span.textContent = `${m.monthLabel}: ${m.records.length} জন`;
+    container.appendChild(span);
+  });
+}
+
+function rebuildEmployeeIndex() {
+  const empMap = new Map();
+
+  const validMonths = [...uploadedFilesData].sort((a, b) => a.sortKey - b.sortKey);
+
+  validMonths.forEach(monthObj => {
+    monthObj.records.forEach(rec => {
+      const key = rec.accountNo;
+      if (!empMap.has(key)) {
+        empMap.set(key, {
+          accountNo: rec.accountNo,
+          name: rec.name,
+          school: rec.school,
+          desig: rec.desig,
+          months: {}
+        });
+      }
+      const emp = empMap.get(key);
+      if (rec.name) emp.name = rec.name;
+      if (rec.school) emp.school = rec.school;
+      if (rec.desig) emp.desig = rec.desig;
+      emp.months[monthObj.monthLabel] = rec;
+    });
+  });
+
+  // Sort employees by Name, then Account No
+  employeesList = Array.from(empMap.values()).sort((a, b) => {
+    const cmp = a.name.localeCompare(b.name);
+    if (cmp !== 0) return cmp;
+    return a.accountNo.localeCompare(b.accountNo);
+  });
+
+  // Populate dropdown
+  const sel = document.getElementById("empSelect");
+  sel.innerHTML = "";
+  if (employeesList.length === 0) {
+    sel.innerHTML = '<option value="">-- কোনো ডেটা লোড হয়নি --</option>';
+    currentEmpIndex = 0;
+    document.getElementById("prevBtn").disabled = true;
+    document.getElementById("nextBtn").disabled = true;
+    document.getElementById("empCounter").textContent = "কর্মী: 0 / 0";
+    renderEmptyStatement();
+    return;
+  }
+
+  employeesList.forEach((emp, idx) => {
+    const opt = document.createElement("option");
+    opt.value = idx;
+    opt.textContent = `${emp.name} (A/C: ${emp.accountNo})`;
+    sel.appendChild(opt);
+  });
+
+  if (currentEmpIndex >= employeesList.length) currentEmpIndex = 0;
+  document.getElementById("prevBtn").disabled = false;
+  document.getElementById("nextBtn").disabled = false;
+  renderEmployee(currentEmpIndex);
+}
+
+function renderEmptyStatement() {
+  document.getElementById("empName").value = "";
+  document.getElementById("empOffice").value = "";
+  document.getElementById("empDesig").value = "";
+  document.getElementById("salaryBody").innerHTML =
+    '<tr><td colspan="13" style="padding:18px; color:#666;">এক্সেল ফাইল আপলোড করলে এখানে বেতনের তথ্য দেখা যাবে।</td></tr>';
+  for (let i = 1; i <= 12; i++) {
+    document.getElementById("t" + i).textContent = "0";
+  }
+}
+
+function renderEmployee(idx) {
+  if (employeesList.length === 0) return;
+  currentEmpIndex = idx;
+  const emp = employeesList[idx];
+
+  document.getElementById("empCounter").textContent = `কর্মী: ${idx + 1} / ${employeesList.length}`;
+  document.getElementById("empSelect").value = idx;
+
+  document.getElementById("empName").value = emp.name;
+  document.getElementById("empOffice").value = emp.school;
+  document.getElementById("empDesig").value = emp.desig;
+
+  const validMonths = [...uploadedFilesData].sort((a, b) => a.sortKey - b.sortKey);
+
+  if (validMonths.length > 0) {
+    const firstM = validMonths[0].monthLabel;
+    const lastM = validMonths[validMonths.length - 1].monthLabel;
+    document.getElementById("title").textContent =
+      firstM === lastM
+        ? `Salary Statement for ${firstM}`
+        : `Salary Statement (${firstM} to ${lastM})`;
+  } else {
+    document.getElementById("title").textContent = "Salary Statement";
+  }
+
+  const tbody = document.getElementById("salaryBody");
+  tbody.innerHTML = "";
+
+  validMonths.forEach(mObj => {
+    const rec = emp.months[mObj.monthLabel];
+    const row = document.createElement("tr");
+
+    const basic = rec ? rec.basic : 0;
+    const addl = rec ? rec.addl : 0;
+    const da = rec ? rec.da : 0;
+    const hra = rec ? rec.hra : 0;
+    const ma = rec ? rec.ma : 0;
+    const conv = rec ? rec.conv : 0;
+    const gpf = rec ? rec.gpf : 0;
+    const gsli = rec ? rec.gsli : 0;
+    const ptax = rec ? rec.ptax : 0;
+    const itax = rec ? rec.itax : 0;
+
+    row.innerHTML = `
+      <td><input value="${mObj.monthLabel}" readonly></td>
+      <td><input value="${basic}" oninput="recalcAll()"></td>
+      <td><input value="${addl}" oninput="recalcAll()"></td>
+      <td><input value="${da}" oninput="recalcAll()"></td>
+      <td><input value="${hra}" oninput="recalcAll()"></td>
+      <td><input value="${ma}" oninput="recalcAll()"></td>
+      <td><input value="${conv}" oninput="recalcAll()"></td>
+      <td class="gross">0</td>
+      <td><input value="${gpf}" oninput="recalcAll()"></td>
+      <td><input value="${gsli}" oninput="recalcAll()"></td>
+      <td><input value="${ptax}" oninput="recalcAll()"></td>
+      <td><input value="${itax}" oninput="recalcAll()"></td>
+      <td class="net">0</td>
+    `;
+    tbody.appendChild(row);
+  });
+
+  recalcAll();
+}
+
+function recalcAll() {
+  const rows = document.querySelectorAll("#salaryBody tr");
+  let totals = new Array(13).fill(0);
+
+  rows.forEach(r => {
+    if (r.cells.length < 13) return;
+    const inputs = r.querySelectorAll("input");
+    const basic = toNum(inputs[1].value);
+    const addl = toNum(inputs[2].value);
+    const da = toNum(inputs[3].value);
+    const hra = toNum(inputs[4].value);
+    const ma = toNum(inputs[5].value);
+    const conv = toNum(inputs[6].value);
+
+    const gpf = toNum(inputs[7].value);
+    const gsli = toNum(inputs[8].value);
+    const ptax = toNum(inputs[9].value);
+    const itax = toNum(inputs[10].value);
+
+    const gross = basic + addl + da + hra + ma + conv;
+    const net = gross - gpf - gsli - ptax - itax;
+
+    r.querySelector(".gross").textContent = gross;
+    r.querySelector(".net").textContent = net;
+
+    totals[1] += basic;
+    totals[2] += addl;
+    totals[3] += da;
+    totals[4] += hra;
+    totals[5] += ma;
+    totals[6] += conv;
+    totals[7] += gross;
+    totals[8] += gpf;
+    totals[9] += gsli;
+    totals[10] += ptax;
+    totals[11] += itax;
+    totals[12] += net;
+  });
+
+  const bonus = toNum(document.getElementById("bonusGross").value);
+  const arrear = toNum(document.getElementById("arrearGross").value);
+  document.getElementById("bonusNet").textContent = bonus;
+  document.getElementById("arrearNet").textContent = arrear;
+
+  totals[7] += bonus + arrear;
+  totals[12] += bonus + arrear;
+
+  for (let i = 1; i <= 12; i++) {
+    document.getElementById("t" + i).textContent = totals[i];
+  }
+}
+
+function bonusCalc() {
+  recalcAll();
+}
+
+function prevEmployee() {
+  if (employeesList.length === 0) return;
+  const newIdx = (currentEmpIndex - 1 + employeesList.length) % employeesList.length;
+  renderEmployee(newIdx);
+}
+
+function nextEmployee() {
+  if (employeesList.length === 0) return;
+  const newIdx = (currentEmpIndex + 1) % employeesList.length;
+  renderEmployee(newIdx);
+}
+
+function selectEmployee(val) {
+  if (val === "") return;
+  renderEmployee(parseInt(val, 10));
+}
+
+function printStatement(orientation) {
+  const styleEl = document.getElementById("pageOrientationStyle");
+  styleEl.textContent = `@media print { @page { size: A4 ${orientation}; margin: 6mm 8mm; } }`;
+  setTimeout(() => {
+    window.print();
+  }, 100);
+}
+
+function clearAllData() {
+  if (!confirm("আপনি কি সব আপলোড করা ডেটা মুছে ফেলতে চান?")) return;
+  uploadedFilesData = [];
+  document.getElementById("multiFileInput").value = "";
+  document.getElementById("bonusGross").value = "";
+  document.getElementById("arrearGross").value = "";
+  renderMonthSummary();
+  rebuildEmployeeIndex();
+}
+</script>
+</body>
+</html>
