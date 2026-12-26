@@ -83,7 +83,7 @@
     text-align: left;
   }
 
-  /* Uploaded months summary badges */
+  /* Uploaded months summary badges (no green!) */
   .month-summary {
     display: flex;
     flex-wrap: wrap;
@@ -92,10 +92,10 @@
   }
 
   .month-badge {
-    background: #e6f4ea;
-    border: 1px solid #81c995;
-    color: #137333;
-    padding: 5px 10px;
+    background: #e8f0fe;
+    border: 1px solid #90caf9;
+    color: #0d47a1;
+    padding: 5px 12px;
     border-radius: 16px;
     font-size: 12px;
     font-weight: bold;
@@ -148,7 +148,7 @@
   }
 
   .btn-next {
-    background-color: #137333;
+    background-color: #3949ab;
     color: #fff;
   }
 
@@ -169,22 +169,37 @@
 
   .emp-search-box {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin-left: auto;
+  }
+
+  .emp-search-box input[type="text"] {
+    padding: 6px 10px;
+    font-size: 13px;
+    border: 1px solid #90a4ae;
+    border-radius: 5px;
+    width: 190px;
+    outline: none;
+  }
+
+  .emp-search-box input[type="text"]:focus {
+    border-color: #1a73e8;
+    box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.15);
   }
 
   .emp-search-box select {
     padding: 6px 10px;
     font-size: 13px;
-    border: 1px solid #b0bec5;
+    border: 1px solid #90a4ae;
     border-radius: 5px;
-    max-width: 280px;
+    max-width: 260px;
   }
 
   .counter-badge {
-    background: #e8f0fe;
-    color: #1967d2;
+    background: #ede7f6;
+    color: #4527a0;
     padding: 5px 12px;
     border-radius: 20px;
     font-size: 13px;
@@ -225,11 +240,12 @@
 
   #title {
     text-align: center;
-    margin: 4px 0 12px 0;
+    margin: 4px 0 14px 0;
     font-size: 19px;
+    color: #1a237e;
   }
 
-  /* Tables matching uploaded SalaryStatement.html */
+  /* Tables */
   table {
     border-collapse: collapse;
     width: 100%;
@@ -242,20 +258,41 @@
     font-size: 13px;
   }
 
+  /* Stylish smaller rounded info-table */
+  .info-table-wrap {
+    width: 72%;
+    min-width: 320px;
+    margin: 0 auto 14px auto;
+    border: 1.5px solid #5c6bc0;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 2px 6px rgba(63, 81, 181, 0.08);
+  }
+
   .info-table {
-    margin-bottom: 12px;
     width: 100%;
+    border-collapse: collapse;
+    margin: 0;
   }
 
   .info-table td {
+    border: none;
+    border-bottom: 1px solid #e0e4f0;
     text-align: left;
-    padding: 4px 8px;
+    padding: 5px 12px;
+    font-size: 13px;
+  }
+
+  .info-table tr:last-child td {
+    border-bottom: none;
   }
 
   .info-table td:first-child {
-    width: 175px;
+    width: 165px;
     font-weight: bold;
-    background-color: #f8f9fa;
+    background-color: #eef2ff;
+    color: #283593;
+    border-right: 1px solid #d6dcf0;
     white-space: nowrap;
   }
 
@@ -266,6 +303,8 @@
     font-size: 13px;
     background: transparent;
     outline: none;
+    color: #111;
+    font-weight: 500;
   }
 
   /* Gross Pay column color */
@@ -335,19 +374,24 @@
     #title {
       margin: 2px 0 8px 0 !important;
       font-size: 16px !important;
+      color: #000 !important;
     }
 
-    .info-table {
-      margin-bottom: 8px !important;
+    .info-table-wrap {
+      width: 72% !important;
+      margin: 0 auto 8px auto !important;
+      border: 1.5px solid #5c6bc0 !important;
+      border-radius: 10px !important;
+      box-shadow: none !important;
     }
 
     .info-table td {
-      padding: 2px 6px !important;
-      font-size: 12px !important;
+      padding: 2px 10px !important;
+      font-size: 11.5px !important;
     }
 
     .info-table input {
-      font-size: 12px !important;
+      font-size: 11.5px !important;
     }
 
     #salaryTable {
@@ -430,7 +474,7 @@
     <span class="counter-badge" id="empCounter">কর্মী: 0 / 0</span>
 
     <div class="emp-search-box">
-      <label for="empSelect" style="font-size:13px; font-weight:bold;">সরাসরি নির্বাচন:</label>
+      <input type="text" id="empSearchInput" placeholder="নাম লিখে সার্চ করুন..." oninput="filterEmployees()">
       <select id="empSelect" onchange="selectEmployee(this.value)">
         <option value="">-- কোনো ডেটা লোড হয়নি --</option>
       </select>
@@ -448,11 +492,10 @@
     <h4>ব্যবহারের নির্দেশিকা (কিভাবে কাজ করে):</h4>
     <ol>
       <li>উপরের <strong>Choose Files</strong> বাটনে ক্লিক করে একসাথে সর্বোচ্চ ১২টি মাসিক Salary Data Excel (<code>.xls</code> / <code>.xlsx</code>) ফাইল আপলোড করুন।</li>
-      <li>ফাইল আপলোড হলে উপরের সবুজ ব্যাজে <strong>কোন মাসে কতজন কর্মী</strong> আছে তা দেখা যাবে এবং শুধুমাত্র সেই মাসগুলোর নাম ও বেতনের তথ্য স্যালারি স্টেটমেন্ট টেবিলে যুক্ত হবে।</li>
-      <li>একই নামের একাধিক কর্মী থাকলেও সমস্যা নেই—সফটওয়্যারটি <strong>Account No (ব্যাংক একাউন্ট নম্বর)</strong> দিয়ে ১২টি এক্সেল ফাইল থেকে প্রতিটি কর্মীর সঠিক তথ্য আলাদা করে নেয় (টেবিলে Account No রো দেখানো হয় না)।</li>
-      <li><strong>Previous</strong> বোতামে ক্লিক করলে আগের কর্মীর তথ্য এবং <strong>Next</strong> বোতামে ক্লিক করলে পরের কর্মীর তথ্য দেখাবে। ড্রপডাউন থেকেও সরাসরি যেকোনো কর্মী নির্বাচন করতে পারবেন।</li>
+      <li>ফাইল আপলোড হলে উপরের নীল ব্যাজে <strong>কোন মাসে কতজন কর্মী</strong> আছে তা দেখা যাবে এবং শুধুমাত্র সেই মাসগুলোর নাম ও বেতনের তথ্য স্যালারি স্টেটমেন্ট টেবিলে যুক্ত হবে।</li>
+      <li><strong>Previous</strong> বোতামে ক্লিক করলে আগের কর্মীর তথ্য এবং <strong>Next</strong> বোতামে ক্লিক করলে পরের কর্মীর তথ্য দেখাবে। <strong>নাম লিখে সার্চ</strong> বক্সে নাম টাইপ করে বা ড্রপডাউন থেকেও সরাসরি যেকোনো কর্মী নির্বাচন করতে পারবেন।</li>
       <li>প্রয়োজনে Bonus বা Arrear ঘরে সংখ্যা বসালে মোট Gross Pay ও Net Pay স্বয়ংক্রিয়ভাবে হিসাব হয়ে যাবে।</li>
-      <li>প্রিন্ট করার জন্য <strong>Print (Portrait)</strong> অথবা <strong>Print (Landscape)</strong> বাটনে ক্লিক করুন। পুরো স্টেটমেন্টটি <strong>এক পেজেই</strong> প্রিন্ট হবে, লোগো আসবে না এবং পেজের নিচে <strong>https://aionline.in.net</strong> লেখা থাকবে।</li>
+      <li>প্রিন্ট করার জন্য <strong>Print (Portrait)</strong> অথবা <strong>Print (Landscape)</strong> বাটনে ক্লিক করুন। পুরো স্টেটমেন্টটি <strong>এক পেজেই</strong> প্রিন্ট হবে, লোগো আসবে না।</li>
     </ol>
   </div>
 </div>
@@ -461,32 +504,34 @@
 <div class="statement-sheet">
   <h2 id="title">Salary Statement</h2>
 
-  <table class="info-table">
-    <tr>
-      <td>Name of Employee :</td>
-      <td><input id="empName" readonly></td>
-    </tr>
-    <tr>
-      <td>Name of the Office :</td>
-      <td><input id="empOffice"></td>
-    </tr>
-    <tr>
-      <td>Designation :</td>
-      <td><input id="empDesig"></td>
-    </tr>
-    <tr>
-      <td>PAN :</td>
-      <td><input id="empPan"></td>
-    </tr>
-    <tr>
-      <td>Gender :</td>
-      <td><input id="empGender"></td>
-    </tr>
-    <tr>
-      <td>Mobile :</td>
-      <td><input id="empMobile"></td>
-    </tr>
-  </table>
+  <div class="info-table-wrap">
+    <table class="info-table">
+      <tr>
+        <td>Name of Employee :</td>
+        <td><input id="empName" readonly></td>
+      </tr>
+      <tr>
+        <td>Name of the Office :</td>
+        <td><input id="empOffice"></td>
+      </tr>
+      <tr>
+        <td>Designation :</td>
+        <td><input id="empDesig"></td>
+      </tr>
+      <tr>
+        <td>PAN :</td>
+        <td><input id="empPan"></td>
+      </tr>
+      <tr>
+        <td>Gender :</td>
+        <td><input id="empGender"></td>
+      </tr>
+      <tr>
+        <td>Mobile :</td>
+        <td><input id="empMobile"></td>
+      </tr>
+    </table>
+  </div>
 
   <table id="salaryTable">
     <thead>
@@ -581,7 +626,6 @@ document.getElementById("multiFileInput").addEventListener("change", function(e)
         }
 
         if (parsed && parsed.records.length > 0) {
-          // Avoid duplicate month if same month uploaded twice
           const existingIdx = uploadedFilesData.findIndex(m => m.monthLabel === parsed.monthLabel);
           if (existingIdx >= 0) {
             uploadedFilesData[existingIdx] = parsed;
@@ -611,17 +655,14 @@ function toNum(val) {
 }
 
 function isValidEmployeeRow(sl, name, accNo, rowTextUpper) {
-  // Skip total / grand total / header / footer rows
   if (!name || name === "0") return false;
   if (!/[A-Za-z]/.test(name)) return false;
   if (rowTextUpper.includes("TOTAL") || rowTextUpper.includes("SUB INSPECTOR")) return false;
   if (name.toUpperCase().includes("NAME OF THE TEACHER") || name.toUpperCase().includes("TOTAL")) return false;
 
-  // Serial number must be a positive integer
   const slNum = parseInt(String(sl).trim(), 10);
   if (isNaN(slNum) || slNum <= 0) return false;
 
-  // Bank account number must be valid (at least 8 characters, not a small salary figure like 22800)
   if (!accNo || accNo === "0" || accNo.length < 8) return false;
   if (!/\d{6,}/.test(accNo)) return false;
 
@@ -665,7 +706,6 @@ function parseHTMLTableSalary(htmlText, fileName) {
   const records = [];
   for (let r = 0; r < rows.length; r++) {
     const cells = Array.from(rows[r].querySelectorAll("td"));
-    // Standard employee rows in the 29-column bill have exactly 29 <td> cells
     if (cells.length < 29) continue;
 
     const vals = cells.map(c => c.innerText.trim());
@@ -793,18 +833,16 @@ function rebuildEmployeeIndex() {
     });
   });
 
-  // Sort employees by Name, then Account No
   employeesList = Array.from(empMap.values()).sort((a, b) => {
     const cmp = a.name.localeCompare(b.name);
     if (cmp !== 0) return cmp;
     return a.accountNo.localeCompare(b.accountNo);
   });
 
-  // Populate dropdown
-  const sel = document.getElementById("empSelect");
-  sel.innerHTML = "";
+  document.getElementById("empSearchInput").value = "";
+  populateDropdown("");
+
   if (employeesList.length === 0) {
-    sel.innerHTML = '<option value="">-- কোনো ডেটা লোড হয়নি --</option>';
     currentEmpIndex = 0;
     document.getElementById("prevBtn").disabled = true;
     document.getElementById("nextBtn").disabled = true;
@@ -813,17 +851,50 @@ function rebuildEmployeeIndex() {
     return;
   }
 
-  employeesList.forEach((emp, idx) => {
-    const opt = document.createElement("option");
-    opt.value = idx;
-    opt.textContent = `${emp.name} (A/C: ${emp.accountNo})`;
-    sel.appendChild(opt);
-  });
-
   if (currentEmpIndex >= employeesList.length) currentEmpIndex = 0;
   document.getElementById("prevBtn").disabled = false;
   document.getElementById("nextBtn").disabled = false;
   renderEmployee(currentEmpIndex);
+}
+
+function populateDropdown(query) {
+  const sel = document.getElementById("empSelect");
+  sel.innerHTML = "";
+  if (employeesList.length === 0) {
+    sel.innerHTML = '<option value="">-- কোনো ডেটা লোড হয়নি --</option>';
+    return null;
+  }
+
+  const q = (query || "").trim().toLowerCase();
+  let firstMatchIdx = null;
+  let matchCount = 0;
+
+  employeesList.forEach((emp, idx) => {
+    if (!q || emp.name.toLowerCase().includes(q) || emp.accountNo.toLowerCase().includes(q)) {
+      const opt = document.createElement("option");
+      opt.value = idx;
+      opt.textContent = `${emp.name} (A/C: ${emp.accountNo})`;
+      sel.appendChild(opt);
+      if (firstMatchIdx === null) firstMatchIdx = idx;
+      matchCount++;
+    }
+  });
+
+  if (matchCount === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "-- কোনো কর্মী পাওয়া যায়নি --";
+    sel.appendChild(opt);
+  }
+  return firstMatchIdx;
+}
+
+function filterEmployees() {
+  const q = document.getElementById("empSearchInput").value;
+  const firstMatchIdx = populateDropdown(q);
+  if (firstMatchIdx !== null) {
+    renderEmployee(firstMatchIdx);
+  }
 }
 
 function renderEmptyStatement() {
@@ -986,6 +1057,7 @@ function clearAllData() {
   if (!confirm("আপনি কি সব আপলোড করা ডেটা মুছে ফেলতে চান?")) return;
   uploadedFilesData = [];
   document.getElementById("multiFileInput").value = "";
+  document.getElementById("empSearchInput").value = "";
   document.getElementById("bonusGross").value = "";
   document.getElementById("arrearGross").value = "";
   renderMonthSummary();
