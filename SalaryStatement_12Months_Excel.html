@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Salary Statement Generator (12 Months)</title>
+<title>Salary Statement Generator (12 Months + Personal Info)</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   * {
@@ -68,7 +68,12 @@
     border: 1px dashed #6c8ebf;
     border-radius: 8px;
     padding: 12px 14px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
+  }
+
+  .upload-bar.info-file-bar {
+    background: #fff8f0;
+    border: 1px dashed #e65100;
   }
 
   .upload-bar label {
@@ -77,10 +82,31 @@
     font-size: 14px;
   }
 
+  .upload-bar.info-file-bar label {
+    color: #bf360c;
+  }
+
   .upload-bar input[type="file"] {
     font-size: 13px;
     border: none;
     text-align: left;
+  }
+
+  .info-file-status {
+    font-size: 12px;
+    font-weight: bold;
+    color: #4a148c;
+    background: #f3e5f5;
+    border: 1px solid #ce93d8;
+    padding: 4px 10px;
+    border-radius: 14px;
+  }
+
+  .info-file-status.empty {
+    color: #5f6368;
+    background: #f1f3f4;
+    border-color: #dadce0;
+    font-weight: normal;
   }
 
   /* Uploaded months summary badges (no green!) */
@@ -456,16 +482,23 @@
 
 <!-- Control Panel (Hidden during Print) -->
 <div class="control-panel no-print">
-  <h2 class="panel-title">১২ মাসের এক্সেল ফাইল আপলোড ও স্যালারি স্টেটমেন্ট কন্ট্রোল প্যানেল</h2>
+  <h2 class="panel-title">১২ মাসের বেতনের এক্সেল ও ব্যক্তিগত তথ্যের (১৩তম এক্সেল) ফাইল আপলোড প্যানেল</h2>
 
   <div class="upload-bar">
-    <label for="multiFileInput">একাধিক Excel ফাইল একসাথে বেছে নিন (সর্বোচ্চ ১২টি):</label>
+    <label for="multiFileInput">১–১২) একাধিক Salary Excel ফাইল বেছে নিন (সর্বোচ্চ ১২টি):</label>
     <input type="file" id="multiFileInput" multiple accept=".xls,.xlsx,.csv">
   </div>
 
   <!-- Summary of uploaded months and employee count per month -->
   <div class="month-summary" id="monthSummary">
-    <span class="month-badge empty">এখনও কোনো ফাইল আপলোড করা হয়নি</span>
+    <span class="month-badge empty">এখনও কোনো বেতনের ফাইল আপলোড করা হয়নি</span>
+  </div>
+
+  <!-- 13th Excel file upload for PAN, Gender, Mobile -->
+  <div class="upload-bar info-file-bar">
+    <label for="personalInfoFileInput">১৩) PAN, Gender ও Mobile নম্বরের Excel ফাইল (১টি):</label>
+    <input type="file" id="personalInfoFileInput" accept=".xls,.xlsx,.xlsm,.csv">
+    <span class="info-file-status empty" id="personalInfoStatus">এখনও কোনো ব্যক্তিগত তথ্যের ফাইল আপলোড করা হয়নি</span>
   </div>
 
   <div class="toolbar">
@@ -491,7 +524,8 @@
   <div class="instructions-box">
     <h4>ব্যবহারের নির্দেশিকা (কিভাবে কাজ করে):</h4>
     <ol>
-      <li>উপরের <strong>Choose Files</strong> বাটনে ক্লিক করে একসাথে সর্বোচ্চ ১২টি মাসিক Salary Data Excel (<code>.xls</code> / <code>.xlsx</code>) ফাইল আপলোড করুন।</li>
+      <li>উপরের <strong>১–১২) Salary Excel ফাইল</strong> বাটনে ক্লিক করে একসাথে সর্বোচ্চ ১২টি মাসিক Salary Data Excel (<code>.xls</code> / <code>.xlsx</code>) ফাইল আপলোড করুন।</li>
+      <li>এরপর <strong>১৩) PAN, Gender ও Mobile নম্বরের Excel ফাইল</strong> বাটনে ক্লিক করে সংশ্লিষ্ট Excel ফাইলটি আপলোড করুন। সফটওয়্যারটি স্বয়ংক্রিয়ভাবে Account No অথবা Name ও School মিলিয়ে প্রতিটি কর্মীর <strong>PAN, Gender ও Mobile</strong> তথ্য স্যালারি স্টেটমেন্টে বসিয়ে দেবে।</li>
       <li>ফাইল আপলোড হলে উপরের নীল ব্যাজে <strong>কোন মাসে কতজন কর্মী</strong> আছে তা দেখা যাবে এবং শুধুমাত্র সেই মাসগুলোর নাম ও বেতনের তথ্য স্যালারি স্টেটমেন্ট টেবিলে যুক্ত হবে।</li>
       <li><strong>Previous</strong> বোতামে ক্লিক করলে আগের কর্মীর তথ্য এবং <strong>Next</strong> বোতামে ক্লিক করলে পরের কর্মীর তথ্য দেখাবে। <strong>নাম লিখে সার্চ</strong> বক্সে নাম টাইপ করে বা ড্রপডাউন থেকেও সরাসরি যেকোনো কর্মী নির্বাচন করতে পারবেন।</li>
       <li>প্রয়োজনে Bonus বা Arrear ঘরে সংখ্যা বসালে মোট Gross Pay ও Net Pay স্বয়ংক্রিয়ভাবে হিসাব হয়ে যাবে।</li>
@@ -596,12 +630,30 @@ let uploadedFilesData = []; // array of { monthLabel, sortKey, records, fileName
 let employeesList = []; // unique employees keyed by accountNo
 let currentEmpIndex = 0;
 
+// Maps for 13th Excel (PAN, Gender, Mobile)
+let personalByAccount = new Map();
+let personalByNameSchool = new Map();
+let personalByName = new Map();
+
 const monthOrderMap = {
   january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
   july: 7, august: 8, september: 9, october: 10, november: 11, december: 12
 };
 
-// Multiple file input handler
+function normText(s) {
+  return String(s || "")
+    .toUpperCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normAcc(s) {
+  return String(s || "")
+    .replace(/[^0-9A-Za-z]/g, "")
+    .trim();
+}
+
+// 1-12: Multiple Salary file input handler
 document.getElementById("multiFileInput").addEventListener("change", function(e) {
   const files = Array.from(e.target.files).slice(0, MAX_FILES);
   if (!files.length) return;
@@ -646,6 +698,132 @@ document.getElementById("multiFileInput").addEventListener("change", function(e)
     reader.readAsArrayBuffer(file);
   });
 });
+
+// 13th Excel: PAN, Gender, Mobile file input handler
+document.getElementById("personalInfoFileInput").addEventListener("change", function(e) {
+  const file = e.target.files && e.target.files[0];
+  const statusEl = document.getElementById("personalInfoStatus");
+  if (!file) return;
+
+  statusEl.textContent = "লোড হচ্ছে...";
+  statusEl.className = "info-file-status empty";
+
+  const reader = new FileReader();
+  reader.onload = function(evt) {
+    try {
+      const buffer = evt.target.result;
+      const wb = XLSX.read(buffer, { type: "array" });
+
+      personalByAccount.clear();
+      personalByNameSchool.clear();
+      personalByName.clear();
+
+      let totalParsed = 0;
+
+      // Scan all sheets to find header rows containing PAN, Gender, Mobile, etc.
+      wb.SheetNames.forEach(sheetName => {
+        const ws = wb.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+        if (!rows || rows.length < 2) return;
+
+        let headerRowIdx = -1;
+        let colMap = {};
+
+        for (let r = 0; r < Math.min(20, rows.length); r++) {
+          const row = rows[r].map(c => normText(c));
+          const hasPan = row.some(t => t === "PAN" || t.includes("PAN NO") || t.includes("PAN NUMBER"));
+          const hasGender = row.some(t => t.includes("GENDER") || t === "SEX");
+          const hasMobile = row.some(t => t.includes("MOBILE") || t.includes("PHONE") || t.includes("CONTACT"));
+
+          if (hasPan || hasGender || hasMobile) {
+            headerRowIdx = r;
+            colMap = {};
+            row.forEach((t, idx) => {
+              if (!t) return;
+              if (colMap.accountNo === undefined && (t.includes("ACCOUNT") || t.includes("A/C") || t === "AC NO")) colMap.accountNo = idx;
+              else if (colMap.name === undefined && (t.includes("NAME OF EMPLOYEE") || t.includes("NAME OF THE TEACHER") || t.includes("EMPLOYEE NAME") || t.includes("TEACHER NAME") || t === "NAME")) colMap.name = idx;
+              else if (colMap.school === undefined && (t.includes("SCHOOL") || t.includes("OFFICE"))) colMap.school = idx;
+              else if (colMap.pan === undefined && (t === "PAN" || t.includes("PAN NO") || t.includes("PAN NUMBER") || t.includes("PAN CARD"))) colMap.pan = idx;
+              else if (colMap.gender === undefined && (t.includes("GENDER") || t === "SEX")) colMap.gender = idx;
+              else if (colMap.mobile === undefined && (t.includes("MOBILE") || t.includes("PHONE") || t.includes("CONTACT"))) colMap.mobile = idx;
+            });
+            break;
+          }
+        }
+
+        if (headerRowIdx === -1) return;
+
+        for (let r = headerRowIdx + 1; r < rows.length; r++) {
+          const vals = rows[r];
+          if (!vals || vals.length === 0) continue;
+
+          const acc = colMap.accountNo !== undefined ? normAcc(vals[colMap.accountNo]) : "";
+          const name = colMap.name !== undefined ? normText(vals[colMap.name]) : "";
+          const school = colMap.school !== undefined ? normText(vals[colMap.school]) : "";
+          const pan = colMap.pan !== undefined ? String(vals[colMap.pan] || "").trim().toUpperCase() : "";
+          const gender = colMap.gender !== undefined ? String(vals[colMap.gender] || "").trim() : "";
+          const mobile = colMap.mobile !== undefined ? String(vals[colMap.mobile] || "").trim() : "";
+
+          if (!pan && !gender && !mobile) continue;
+          if (!acc && !name) continue;
+
+          const info = { pan, gender, mobile };
+          let added = false;
+
+          if (acc && acc.length >= 6) {
+            personalByAccount.set(acc, info);
+            added = true;
+          }
+          if (name && school) {
+            personalByNameSchool.set(name + "|" + school, info);
+            added = true;
+          }
+          if (name) {
+            if (!personalByName.has(name)) {
+              personalByName.set(name, info);
+            }
+            added = true;
+          }
+          if (added) totalParsed++;
+        }
+      });
+
+      if (totalParsed > 0) {
+        statusEl.textContent = `✓ ${file.name} (${totalParsed} জন কর্মীর তথ্য লোড হয়েছে)`;
+        statusEl.className = "info-file-status";
+      } else {
+        statusEl.textContent = "✗ PAN / Gender / Mobile কলাম পাওয়া যায়নি";
+        statusEl.className = "info-file-status empty";
+      }
+
+      if (employeesList.length > 0) {
+        renderEmployee(currentEmpIndex);
+      }
+    } catch (err) {
+      console.error("Personal info Excel error:", err);
+      statusEl.textContent = "✗ ফাইল পড়তে সমস্যা হয়েছে";
+      statusEl.className = "info-file-status empty";
+    }
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+function lookupPersonalInfo(emp) {
+  if (!emp) return { pan: "", gender: "", mobile: "" };
+  const accKey = normAcc(emp.accountNo);
+  if (accKey && personalByAccount.has(accKey)) {
+    return personalByAccount.get(accKey);
+  }
+  const nameKey = normText(emp.name);
+  const schoolKey = normText(emp.school);
+  if (nameKey && schoolKey && personalByNameSchool.has(nameKey + "|" + schoolKey)) {
+    return personalByNameSchool.get(nameKey + "|" + schoolKey);
+  }
+  if (nameKey && personalByName.has(nameKey)) {
+    return personalByName.get(nameKey);
+  }
+  return { pan: "", gender: "", mobile: "" };
+}
 
 function toNum(val) {
   if (val === null || val === undefined) return 0;
@@ -796,7 +974,7 @@ function renderMonthSummary() {
 
   const sorted = [...uploadedFilesData].sort((a, b) => a.sortKey - b.sortKey);
   if (sorted.length === 0) {
-    container.innerHTML = '<span class="month-badge empty">এখনও কোনো ফাইল আপলোড করা হয়নি</span>';
+    container.innerHTML = '<span class="month-badge empty">এখনও কোনো বেতনের ফাইল আপলোড করা হয়নি</span>';
     return;
   }
 
@@ -901,6 +1079,9 @@ function renderEmptyStatement() {
   document.getElementById("empName").value = "";
   document.getElementById("empOffice").value = "";
   document.getElementById("empDesig").value = "";
+  document.getElementById("empPan").value = "";
+  document.getElementById("empGender").value = "";
+  document.getElementById("empMobile").value = "";
   document.getElementById("salaryBody").innerHTML =
     '<tr><td colspan="13" style="padding:18px; color:#666;">এক্সেল ফাইল আপলোড করলে এখানে বেতনের তথ্য দেখা যাবে।</td></tr>';
   for (let i = 1; i <= 12; i++) {
@@ -919,6 +1100,12 @@ function renderEmployee(idx) {
   document.getElementById("empName").value = emp.name;
   document.getElementById("empOffice").value = emp.school;
   document.getElementById("empDesig").value = emp.desig;
+
+  // Populate PAN, Gender, Mobile from 13th Excel
+  const pInfo = lookupPersonalInfo(emp);
+  document.getElementById("empPan").value = pInfo.pan || "";
+  document.getElementById("empGender").value = pInfo.gender || "";
+  document.getElementById("empMobile").value = pInfo.mobile || "";
 
   const validMonths = [...uploadedFilesData].sort((a, b) => a.sortKey - b.sortKey);
 
@@ -1056,7 +1243,14 @@ function printStatement(orientation) {
 function clearAllData() {
   if (!confirm("আপনি কি সব আপলোড করা ডেটা মুছে ফেলতে চান?")) return;
   uploadedFilesData = [];
+  personalByAccount.clear();
+  personalByNameSchool.clear();
+  personalByName.clear();
   document.getElementById("multiFileInput").value = "";
+  document.getElementById("personalInfoFileInput").value = "";
+  const statusEl = document.getElementById("personalInfoStatus");
+  statusEl.textContent = "এখনও কোনো ব্যক্তিগত তথ্যের ফাইল আপলোড করা হয়নি";
+  statusEl.className = "info-file-status empty";
   document.getElementById("empSearchInput").value = "";
   document.getElementById("bonusGross").value = "";
   document.getElementById("arrearGross").value = "";
