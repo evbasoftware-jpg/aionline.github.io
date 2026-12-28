@@ -390,7 +390,7 @@
     .statement-sheet {
       border: none !important;
       box-shadow: none !important;
-      padding: 4px 6px !important;
+      padding: 4px 6px 14px 6px !important;
       margin: 0 !important;
       border-radius: 0 !important;
       page-break-inside: avoid !important;
@@ -441,6 +441,14 @@
       white-space: nowrap;
     }
 
+    /* Net Pay column width */
+    #salaryTable th:nth-child(13),
+    #salaryTable td:nth-child(13) {
+      min-width: 75px !important;
+      width: 8% !important;
+      white-space: nowrap !important;
+    }
+
     #salaryTable input {
       font-size: 11px !important;
       padding: 0 !important;
@@ -454,12 +462,15 @@
     .print-footer {
       display: block !important;
       position: fixed;
-      bottom: 3mm;
+      bottom: 4mm;
       left: 0;
       right: 0;
+      width: 100%;
       text-align: center;
-      font-size: 11px;
-      font-weight: bold;
+      font-size: 13px !important;
+      font-weight: bold !important;
+      color: #000 !important;
+      background: transparent;
     }
 
     * {
@@ -1234,7 +1245,22 @@ function selectEmployee(val) {
 
 function printStatement(orientation) {
   const styleEl = document.getElementById("pageOrientationStyle");
-  styleEl.textContent = `@media print { @page { size: A4 ${orientation}; margin: 6mm 8mm; } }`;
+  const landscapeExtra = orientation === "landscape"
+    ? `
+      #salaryTable th:nth-child(13),
+      #salaryTable td:nth-child(13) {
+        min-width: 95px !important;
+        width: 9.5% !important;
+        white-space: nowrap !important;
+      }
+      #salaryTable th:nth-child(8),
+      #salaryTable td:nth-child(8) {
+        min-width: 85px !important;
+        white-space: nowrap !important;
+      }
+    `
+    : "";
+  styleEl.textContent = `@media print { @page { size: A4 ${orientation}; margin: 6mm 8mm 12mm 8mm; } ${landscapeExtra} }`;
   setTimeout(() => {
     window.print();
   }, 100);
